@@ -34,7 +34,7 @@ const PlaylistDetailScreen = ({ navigation, route }) => {
   const [addingId, setAddingId] = useState(null);
 
   const playlist = playlists.find((item) => item.id === playlistId);
-  const playlistSongs = playlist?.songs || [];
+  const playlistSongs = useMemo(() => playlist?.songs || [], [playlist]);
   const availableSongs = useMemo(() => {
     const normalized = query.trim().toLocaleLowerCase('tr-TR');
     return [...songs, ...localSongs].filter((song) => {
