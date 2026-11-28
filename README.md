@@ -1,121 +1,104 @@
-# Muzifay
+# Müzifay
 
-Modern, kullanici dostu muzik calar uygulamasi. React Native + Expo + Firebase teknolojileriyle gelistirilmistir.
+React Native ve Expo SDK 50 ile geliştirilen, katalog parçalarını ve cihazdaki ses dosyalarını çalan müzik uygulaması.
 
-## Ozellikler
+## Özellikler
 
-- **Muzik Calma**: Yuksek kaliteli ses ile muzik calma, duraklatma, ileri/geri sarma
-- **Calma Listeleri**: Kendi calma listelerinizi olusturma ve yonetme
-- **Favoriler**: Sevdiginiz sarkilari begenme ve hizli erisim
-- **Arama**: Sarki, sanatci veya album arama
-- **Kullanici Girisi**: Firebase Authentication ile guvenli giris
-- **Arka Planda Calma**: Uygulama arka plandayken muzik calmaya devam etme
-- **Profil Yonetimi**: Kullanici profili ve istatistikler
-- **Karistirma & Tekrar**: Muzik calma secenekleri
+- **Güvenilir oynatma:** Çalma/duraklatma, hassas konum kaydırma, önceki/sonraki parça, karıştırma ve üç tekrar modu.
+- **Canlı kuyruk:** Kuyruktaki parçaya geçme, parçayı kuyruktan çıkarma ve parça bitiminde otomatik ilerleme.
+- **Kalıcı çalma listeleri:** Liste oluşturma, yeniden adlandırma, silme, katalogdan veya cihazdan parça ekleme/çıkarma.
+- **Yerel müzik:** Çoklu ses dosyası seçimi; dosyalar geçici önbellek yerine uygulamanın kalıcı alanına kopyalanır.
+- **Beğeniler ve geçmiş:** Yerel parçalar dahil beğenilenler ve son 30 çalınan parça cihazda saklanır.
+- **Oynatıcı araçları:** Sistem paylaşımı, yerel ses dosyası paylaşımı ve süre sonunda gerçekten duraklatan uyku zamanlayıcısı.
+- **Misafir profili:** Görünür ad giriş yapmadan da cihazda kalıcıdır; gerçek koleksiyon ve depolama istatistikleri gösterilir.
+- **Ölçülü reklam:** Açılış reklamı yoktur. Tek ortak banner kullanılır; tamamlanan ödüllü reklam 30 dakika reklamsız kullanım sağlar ve yeni ödül süreyi uzatır.
+
+Beğeniler, geçmiş, yerel parça kayıtları, kullanıcı çalma listeleri, oynatma tercihleri, misafir adı ve reklamsız kullanım süresi yalnızca ilgili cihazda saklanır; cihazlar arasında eşitlenmez.
 
 ## Teknolojiler
 
-- React Native
-- Expo SDK 50
-- Firebase (Auth, Firestore, Storage)
+- React Native 0.73 ve React 18
+- Expo SDK 50, Expo AV, Document Picker, File System ve Sharing
 - React Navigation
-- Expo AV (Ses)
+- AsyncStorage
+- Firebase Auth/Firestore/Storage istemci altyapısı
+- Google Mobile Ads
 - EAS Build
 
 ## Kurulum
 
 ### Gereksinimler
 
-- Node.js 18+
-- npm veya yarn
-- Expo CLI
-- Firebase hesabi
+- Node.js 18 veya 20
+- npm
+- Android cihaz ya da emülatör
+- Uzak APK üretimi için Expo hesabı
 
-### Adimlar
-
-1. Projeyi klonlayin:
 ```bash
 git clone https://github.com/yidoataalyapple-ship-it/muzifay.git
 cd muzifay
-```
-
-2. Bagimliliklari yukleyin:
-```bash
 npm install
-```
-
-3. Firebase yapilandirmasi:
-   - `src/firebase/config.js` dosyasini acin
-   - Kendi Firebase proje bilgilerinizi girin
-
-4. Uygulamayi baslatin:
-```bash
 npx expo start
 ```
 
-## EAS Build Yapilandirmasi
+Reklamlar ve bazı native modüller Expo Go içinde çalışmaz; development build veya EAS APK kullanın.
 
-### Gelistirme Build'i
+## Firebase yapılandırması
+
+Mevcut misafir özellikleri Firebase olmadan çalışır. Firebase hesap işlevlerini kullanmak için `.env.example` dosyasını `.env` olarak kopyalayıp kendi Firebase **web uygulaması** değerlerini girin:
+
 ```bash
-eas build --profile development
+cp .env.example .env
 ```
 
-### Preview Build'i (APK)
+Değişkenler `EXPO_PUBLIC_` önekini kullanır ve istemci paketine gömülür. `.env` dosyasına servis hesabı, özel anahtar veya başka bir gizli anahtar eklemeyin. Depodaki yedek değerler yalnızca yapılandırma olmadan paket üretilebilmesi içindir; gerçek Firebase projesine erişim sağlamaz.
+
+Bu sürüm hesapla giriş/kayıt arayüzü sunmaz; profil adı misafir olarak cihazda yönetilir.
+
+## Kontrol ve üretim paketi
+
 ```bash
-eas build --profile preview
+# Statik kod denetimi
+npm run lint
+
+# Expo bağımlılık ve yapılandırma denetimi
+npx expo-doctor
+
+# Android JavaScript/Hermes üretim paketini yerelde doğrula
+npx expo export --platform android
 ```
 
-### Production Build'i
+## EAS Build
+
+Expo oturumu açtıktan sonra:
+
 ```bash
-eas build --profile production
+# Android APK
+npx eas-cli build --platform android --profile preview
+
+# Android App Bundle
+npx eas-cli build --platform android --profile production
 ```
 
-### App Store Submit
-```bash
-# Android
-eas submit --platform android
+`preview` profili APK üretir ve depodaki yerel Android imzalama yapılandırmasını kullanır. İmzalama dosyalarını ve parolaları yeni ortamlara kopyalarken gizli tutun; herkese açık bir depoda uzun ömürlü kimlik bilgileri kullanılması önerilmez.
 
-# iOS
-eas submit --platform ios
-```
+## Proje yapısı
 
-## Proje Yapisi
-
-```
+```text
 muzifay/
 ├── src/
-│   ├── components/     # Yeniden kullanilabilir bilesenler
-│   ├── context/        # React Context (Auth, Music)
-│   ├── firebase/       # Firebase yapilandirmasi
-│   ├── navigation/     # Navigation yapilandirmasi
-│   ├── screens/        # Uygulama ekranlari
-│   └── theme/          # Tema ve renkler
-├── App.js              # Ana uygulama girisi
-├── app.json            # Expo yapilandirmasi
-├── eas.json            # EAS Build yapilandirmasi
-└── package.json        # Bagimliliklar
+│   ├── components/     # Oynatıcı, liste ve reklam bileşenleri
+│   ├── context/        # Müzik, kimlik ve reklam durumu
+│   ├── firebase/       # Firebase istemci yapılandırması
+│   ├── navigation/     # Sekme ve yığın navigasyonu
+│   ├── screens/        # Ana ekranlar ve çalma listesi detayı
+│   └── theme/          # Renkler ve gradyanlar
+├── App.js
+├── app.json
+├── eas.json
+└── package.json
 ```
-
-## Ekran Goruntuleri
-
-- **Ana Sayfa**: Hizli erisim, populer sarkilar, albumler
-- **Ara**: Sarki, sanatci ve tur arama
-- **Kitapligin**: Calma listeleri, begenilen sarkilar
-- **Profil**: Kullanici bilgileri ve istatistikler
-- **Player**: Tam ekran muzik calar
-
-## Katkida Bulunma
-
-1. Fork yapin
-2. Feature branch olusturun (`git checkout -b feature/yeni-ozellik`)
-3. Degisikliklerinizi commit edin (`git commit -am 'Yeni ozellik ekle'`)
-4. Branch'inizi push edin (`git push origin feature/yeni-ozellik`)
-5. Pull Request acin
 
 ## Lisans
 
-MIT Lisansi
-
----
-
-**Muzifay** - Muzik dinlemek hic bu kadar keyifli olmamisti!
+MIT

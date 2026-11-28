@@ -66,11 +66,11 @@ const ProfileScreen = ({ navigation }) => {
     {
       id: 'about',
       title: 'Hakkında',
-      description: 'Müzifay v1.0.0 · React Native + Expo',
+      description: 'Müzifay v1.1.0 · React Native + Expo',
       icon: 'information-circle-outline',
       onPress: () => Alert.alert(
         'Müzifay',
-        'Müzik kataloğunu ve cihazındaki ses dosyalarını çal; beğeniler, geçmiş ve çalma listeleri cihazında saklanır.\n\nSürüm: 1.0.0',
+        'Müzik kataloğunu ve cihazındaki ses dosyalarını çal; beğeniler, geçmiş ve çalma listeleri cihazında saklanır.\n\nSürüm: 1.1.0',
         [{ text: 'Tamam' }],
       ),
     },
