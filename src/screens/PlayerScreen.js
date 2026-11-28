@@ -20,7 +20,7 @@ import Slider from '@react-native-community/slider';
 import * as Sharing from 'expo-sharing';
 import Animated, { FadeIn, FadeInUp } from 'react-native-reanimated';
 import { Colors, Gradients } from '../theme/colors';
-import { useMusic } from '../context/MusicContext';
+import { PLAYBACK_RATES, useMusic } from '../context/MusicContext';
 import PlayerControls from '../components/PlayerControls';
 import GradientBackground from '../components/GradientBackground';
 
@@ -43,13 +43,17 @@ const PlayerScreen = () => {
     queueIndex,
     playQueueIndex,
     removeFromQueue,
+    clearUpcomingQueue,
     sleepTimerEnd,
     setSleepTimer,
+    playbackRate,
+    changePlaybackRate,
     playlists,
     addSongToPlaylist,
   } = useMusic();
   const [queueVisible, setQueueVisible] = useState(false);
   const [timerVisible, setTimerVisible] = useState(false);
+  const [speedVisible, setSpeedVisible] = useState(false);
   const [optionsVisible, setOptionsVisible] = useState(false);
   const [seekPreview, setSeekPreview] = useState(null);
   const [now, setNow] = useState(Date.now());
@@ -78,6 +82,7 @@ const PlayerScreen = () => {
   }
 
   const remainingMinutes = sleepTimerEnd ? Math.max(0, Math.ceil((sleepTimerEnd - now) / 60000)) : 0;
+  const upcomingCount = Math.max(0, queue.length - queueIndex - 1);
 
   const handleShare = async () => {
     try {
@@ -104,6 +109,11 @@ const PlayerScreen = () => {
     await seekTo(value);
   };
 
+  const handlePlaybackRate = async (rate) => {
+    const changed = await changePlaybackRate(rate);
+    if (changed) setSpeedVisible(false);
+  };
+
   const handleAddToPlaylist = async (playlist) => {
     try {
       const added = await addSongToPlaylist(playlist.id, currentSong);
@@ -123,6 +133,13 @@ const PlayerScreen = () => {
       return;
     }
     removeFromQueue(song.id);
+  };
+
+  const handleClearUpcoming = () => {
+    Alert.alert('Sonraki parçaları temizle', `${upcomingCount} parça kuyruktan çıkarılsın mı? Şu an çalan parça etkilenmez.`, [
+      { text: 'Vazgeç', style: 'cancel' },
+      { text: 'Temizle', style: 'destructive', onPress: clearUpcomingQueue },
+    ]);
   };
 
   return (
@@ -206,6 +223,20 @@ const PlayerScreen = () => {
                 {sleepTimerEnd ? `${remainingMinutes} dk` : 'Zamanlayıcı'}
               </Text>
             </TouchableOpacity>
+            <TouchableOpacity
+              style={styles.footerButton}
+              onPress={() => setSpeedVisible(true)}
+              accessibilityLabel="Oynatma hızını değiştir"
+            >
+              <Ionicons
+                name="speedometer-outline"
+                size={22}
+                color={playbackRate !== 1 ? Colors.primary : Colors.textSecondary}
+              />
+              <Text style={[styles.footerText, playbackRate !== 1 && styles.activeFooterText]}>
+                {playbackRate === 1 ? 'Hız' : `${playbackRate}x`}
+              </Text>
+            </TouchableOpacity>
           </View>
         </ScrollView>
 
@@ -219,9 +250,16 @@ const PlayerScreen = () => {
                   <Text style={styles.sheetTitle}>Çalma Kuyruğu</Text>
                   <Text style={styles.sheetSubtitle}>{queue.length} parça</Text>
                 </View>
-                <TouchableOpacity style={styles.closeButton} onPress={() => setQueueVisible(false)}>
-                  <Ionicons name="close" size={24} color={Colors.textPrimary} />
-                </TouchableOpacity>
+                <View style={styles.sheetHeaderActions}>
+                  {upcomingCount > 0 ? (
+                    <TouchableOpacity style={styles.clearQueueButton} onPress={handleClearUpcoming}>
+                      <Text style={styles.clearQueueText}>Sonrakileri temizle</Text>
+                    </TouchableOpacity>
+                  ) : null}
+                  <TouchableOpacity style={styles.closeButton} onPress={() => setQueueVisible(false)} accessibilityLabel="Kuyruğu kapat">
+                    <Ionicons name="close" size={24} color={Colors.textPrimary} />
+                  </TouchableOpacity>
+                </View>
               </View>
               <FlatList
                 data={queue}
@@ -277,6 +315,32 @@ const PlayerScreen = () => {
                 ))}
               </View>
               <TouchableOpacity style={styles.simpleCloseButton} onPress={() => setTimerVisible(false)}>
+                <Text style={styles.simpleCloseText}>Vazgeç</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </Modal>
+
+        <Modal visible={speedVisible} animationType="fade" transparent onRequestClose={() => setSpeedVisible(false)}>
+          <View style={styles.centeredOverlay}>
+            <TouchableOpacity style={styles.modalDismiss} activeOpacity={1} onPress={() => setSpeedVisible(false)} />
+            <View style={styles.timerSheet}>
+              <Text style={styles.sheetTitle}>Oynatma Hızı</Text>
+              <Text style={styles.timerDescription}>Seçimin mevcut ve sonraki parçalara uygulanır; uygulama yeniden açıldığında da korunur.</Text>
+              <View style={styles.timerGrid}>
+                {PLAYBACK_RATES.map((rate) => (
+                  <TouchableOpacity
+                    key={rate}
+                    style={[styles.timerOption, playbackRate === rate && styles.speedOptionActive]}
+                    onPress={() => handlePlaybackRate(rate)}
+                    accessibilityLabel={`${rate} kat oynatma hızı`}
+                  >
+                    <Text style={[styles.timerOptionNumber, playbackRate === rate && styles.activeFooterText]}>{rate}x</Text>
+                    <Text style={styles.timerOptionUnit}>{rate === 1 ? 'Normal' : 'Oynatma'}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <TouchableOpacity style={styles.simpleCloseButton} onPress={() => setSpeedVisible(false)}>
                 <Text style={styles.simpleCloseText}>Vazgeç</Text>
               </TouchableOpacity>
             </View>
@@ -358,7 +422,7 @@ const styles = StyleSheet.create({
   timeContainer: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 8, marginTop: -4 },
   timeText: { color: Colors.textSecondary, fontSize: 11 },
   controlsContainer: { alignItems: 'center', marginVertical: 8 },
-  footerButtons: { flexDirection: 'row', justifyContent: 'center', gap: 34, paddingTop: 8 },
+  footerButtons: { flexDirection: 'row', justifyContent: 'center', gap: 18, paddingTop: 8 },
   footerButton: { minWidth: 64, minHeight: 52, alignItems: 'center', justifyContent: 'center', gap: 5 },
   footerText: { color: Colors.textSecondary, fontSize: 11 },
   activeFooterText: { color: Colors.primary },
@@ -371,6 +435,9 @@ const styles = StyleSheet.create({
   sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
   sheetTitle: { color: Colors.textPrimary, fontSize: 21, fontWeight: 'bold' },
   sheetSubtitle: { color: Colors.textSecondary, fontSize: 13, marginTop: 4 },
+  sheetHeaderActions: { flexDirection: 'row', alignItems: 'center', flexShrink: 1 },
+  clearQueueButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 6 },
+  clearQueueText: { color: Colors.primaryLight, fontSize: 12, fontWeight: '600' },
   closeButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   queueList: { flexGrow: 0 },
   queueRow: { flexDirection: 'row', alignItems: 'center', borderRadius: 10, minHeight: 62 },
@@ -389,6 +456,7 @@ const styles = StyleSheet.create({
   timerOption: { width: '30%', flexGrow: 1, backgroundColor: Colors.background, borderRadius: 12, minHeight: 70, alignItems: 'center', justifyContent: 'center' },
   timerOptionNumber: { color: Colors.textPrimary, fontSize: 22, fontWeight: 'bold' },
   timerOptionUnit: { color: Colors.textSecondary, fontSize: 11, marginTop: 2 },
+  speedOptionActive: { borderWidth: 1, borderColor: Colors.primary, backgroundColor: 'rgba(139,92,246,0.12)' },
   cancelTimerButton: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, marginBottom: 14 },
   cancelTimerText: { color: Colors.error, fontSize: 13, flex: 1 },
   simpleCloseButton: { minHeight: 46, alignItems: 'center', justifyContent: 'center', marginTop: 12 },

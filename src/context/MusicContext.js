@@ -10,6 +10,7 @@ import { Alert } from 'react-native';
 import { Audio } from 'expo-av';
 import * as FileSystem from 'expo-file-system';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { getQueueThroughCurrent, insertSongNext } from '../utils/queue';
 
 const MusicContext = createContext({});
 
@@ -20,6 +21,8 @@ const STORAGE_KEYS = {
   playlists: 'userPlaylists',
   preferences: 'playbackPreferences',
 };
+
+export const PLAYBACK_RATES = [0.75, 1, 1.25, 1.5, 2];
 
 const DEMO_SONGS = [
   { id: '1', title: 'Gece Modu', artist: 'Mert Demir', album: 'İstanbul Geceleri', duration: 184, cover: 'https://picsum.photos/400/400?random=1', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3', genre: 'Pop', year: '2024' },
@@ -48,6 +51,15 @@ const parseArray = (value) => {
   }
 };
 
+const parseObject = (value) => {
+  try {
+    const parsed = JSON.parse(value || '{}');
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+};
+
 const persist = async (key, value) => {
   try {
     await AsyncStorage.setItem(key, JSON.stringify(value));
@@ -71,6 +83,7 @@ export const MusicProvider = ({ children }) => {
   const [queueIndex, setQueueIndex] = useState(-1);
   const [shuffleMode, setShuffleMode] = useState(false);
   const [repeatMode, setRepeatMode] = useState('none');
+  const [playbackRate, setPlaybackRate] = useState(1);
   const [recentSongs, setRecentSongs] = useState([]);
   const [localSongs, setLocalSongs] = useState([]);
   const [sleepTimerEnd, setSleepTimerEnd] = useState(null);
@@ -82,6 +95,7 @@ export const MusicProvider = ({ children }) => {
   const queueIndexRef = useRef(-1);
   const repeatModeRef = useRef('none');
   const shuffleModeRef = useRef(false);
+  const playbackRateRef = useRef(1);
   const recentSongsRef = useRef([]);
   const localSongsRef = useRef([]);
   const playlistsRef = useRef([]);
@@ -120,7 +134,7 @@ export const MusicProvider = ({ children }) => {
         const recentList = parseArray(recent);
         const localList = parseArray(local);
         const playlistList = parseArray(savedPlaylists);
-        const prefs = preferences ? JSON.parse(preferences) : {};
+        const prefs = parseObject(preferences);
 
         likedSongsRef.current = likedList;
         recentSongsRef.current = recentList;
@@ -129,6 +143,7 @@ export const MusicProvider = ({ children }) => {
         allSongsRef.current = [...DEMO_SONGS, ...localList];
         repeatModeRef.current = ['none', 'all', 'one'].includes(prefs.repeatMode) ? prefs.repeatMode : 'none';
         shuffleModeRef.current = Boolean(prefs.shuffleMode);
+        playbackRateRef.current = PLAYBACK_RATES.includes(prefs.playbackRate) ? prefs.playbackRate : 1;
 
         setLikedSongs(likedList);
         setRecentSongs(recentList);
@@ -136,6 +151,7 @@ export const MusicProvider = ({ children }) => {
         setPlaylists(playlistList);
         setRepeatMode(repeatModeRef.current);
         setShuffleMode(shuffleModeRef.current);
+        setPlaybackRate(playbackRateRef.current);
       } catch (error) {
         console.error('Müzik verileri yüklenemedi:', error);
       } finally {
@@ -206,7 +222,12 @@ export const MusicProvider = ({ children }) => {
 
       const { sound: newSound } = await Audio.Sound.createAsync(
         { uri: song.url },
-        { shouldPlay: true, progressUpdateIntervalMillis: 500 },
+        {
+          shouldPlay: true,
+          rate: playbackRateRef.current,
+          shouldCorrectPitch: true,
+          progressUpdateIntervalMillis: 500,
+        },
         (status) => handlePlaybackStatus(status, requestId),
       );
 
@@ -277,6 +298,7 @@ export const MusicProvider = ({ children }) => {
     try {
       if (!soundRef.current) {
         if (currentSongRef.current) return await playSong(currentSongRef.current, queueRef.current);
+        if (queueRef.current.length) return await playSong(queueRef.current[0], queueRef.current);
         if (allSongsRef.current.length) return await playSong(allSongsRef.current[0]);
         return false;
       }
@@ -335,7 +357,11 @@ export const MusicProvider = ({ children }) => {
     const next = !shuffleModeRef.current;
     shuffleModeRef.current = next;
     setShuffleMode(next);
-    persist(STORAGE_KEYS.preferences, { shuffleMode: next, repeatMode: repeatModeRef.current }).catch(() => {});
+    persist(STORAGE_KEYS.preferences, {
+      shuffleMode: next,
+      repeatMode: repeatModeRef.current,
+      playbackRate: playbackRateRef.current,
+    }).catch(() => {});
   }, []);
 
   const toggleRepeat = useCallback(() => {
@@ -343,7 +369,36 @@ export const MusicProvider = ({ children }) => {
     const next = modes[(modes.indexOf(repeatModeRef.current) + 1) % modes.length];
     repeatModeRef.current = next;
     setRepeatMode(next);
-    persist(STORAGE_KEYS.preferences, { shuffleMode: shuffleModeRef.current, repeatMode: next }).catch(() => {});
+    persist(STORAGE_KEYS.preferences, {
+      shuffleMode: shuffleModeRef.current,
+      repeatMode: next,
+      playbackRate: playbackRateRef.current,
+    }).catch(() => {});
+  }, []);
+
+  const changePlaybackRate = useCallback(async (rate) => {
+    if (!PLAYBACK_RATES.includes(rate)) return false;
+    const previousRate = playbackRateRef.current;
+    if (rate === previousRate) return true;
+
+    playbackRateRef.current = rate;
+    setPlaybackRate(rate);
+    try {
+      if (soundRef.current) await soundRef.current.setRateAsync(rate, true);
+      await persist(STORAGE_KEYS.preferences, {
+        shuffleMode: shuffleModeRef.current,
+        repeatMode: repeatModeRef.current,
+        playbackRate: rate,
+      });
+      return true;
+    } catch (error) {
+      console.error('Oynatma hızı değiştirilemedi:', error);
+      playbackRateRef.current = previousRate;
+      setPlaybackRate(previousRate);
+      if (soundRef.current) await soundRef.current.setRateAsync(previousRate, true).catch(() => {});
+      Alert.alert('Hız değiştirilemedi', 'Oynatma hızı ayarı uygulanamadı veya cihaza kaydedilemedi. Tekrar deneyin.');
+      return false;
+    }
   }, []);
 
   const savePlaylists = useCallback(async (nextPlaylists) => {
@@ -410,6 +465,24 @@ export const MusicProvider = ({ children }) => {
     if (!song || queueRef.current.some((item) => item.id === song.id)) return false;
     const nextQueue = [...queueRef.current, song];
     updateQueue(nextQueue, queueIndexRef.current);
+    return true;
+  }, [updateQueue]);
+
+  const playNextInQueue = useCallback((song) => {
+    if (!song || currentSongRef.current?.id === song.id) return false;
+    const hasActiveSongWithoutQueue = !queueRef.current.length && currentSongRef.current;
+    const activeQueue = hasActiveSongWithoutQueue ? [currentSongRef.current] : queueRef.current;
+    const activeIndex = hasActiveSongWithoutQueue ? 0 : queueIndexRef.current;
+    const result = insertSongNext(activeQueue, activeIndex, song);
+    if (!result.added) return false;
+    updateQueue(result.queue, result.index);
+    return true;
+  }, [updateQueue]);
+
+  const clearUpcomingQueue = useCallback(() => {
+    const nextQueue = getQueueThroughCurrent(queueRef.current, queueIndexRef.current);
+    if (nextQueue.length === queueRef.current.length) return false;
+    updateQueue(nextQueue, nextQueue.length ? queueIndexRef.current : -1);
     return true;
   }, [updateQueue]);
 
@@ -574,6 +647,7 @@ export const MusicProvider = ({ children }) => {
     likedSongs,
     shuffleMode,
     repeatMode,
+    playbackRate,
     queue,
     queueIndex,
     recentSongs,
@@ -590,6 +664,7 @@ export const MusicProvider = ({ children }) => {
     getLikedSongsList,
     toggleShuffle,
     toggleRepeat,
+    changePlaybackRate,
     formatTime,
     getSongsByAlbum,
     getSongsByArtist,
@@ -601,6 +676,8 @@ export const MusicProvider = ({ children }) => {
     removeSongFromPlaylist,
     playQueueIndex,
     addToQueue,
+    playNextInQueue,
+    clearUpcomingQueue,
     removeFromQueue,
     importLocalSongs,
     removeLocalSong,

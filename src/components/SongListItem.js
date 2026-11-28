@@ -1,16 +1,52 @@
 import React from 'react';
-import { View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
+import { Alert, View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '../theme/colors';
 import { useMusic } from '../context/MusicContext';
 import Animated, { FadeInUp } from 'react-native-reanimated';
 
 const SongListItem = ({ song, index, showIndex = true, onOptionsPress, queue = null }) => {
-  const { currentSong, isPlaying, playSong, isLiked, toggleLike } = useMusic();
+  const {
+    currentSong,
+    isPlaying,
+    playSong,
+    isLiked,
+    toggleLike,
+    addToQueue,
+    playNextInQueue,
+  } = useMusic();
   const isCurrentSong = currentSong?.id === song.id;
 
   const handlePress = () => {
     playSong(song, queue);
+  };
+
+  const handlePlayNext = () => {
+    const added = playNextInQueue(song);
+    Alert.alert(
+      added ? 'Sıradaki parça' : 'Parça zaten çalıyor',
+      added ? `“${song.title}” mevcut parçadan sonra çalınacak.` : 'Başka bir parça seçin.',
+    );
+  };
+
+  const handleAddToQueue = () => {
+    const added = addToQueue(song);
+    Alert.alert(
+      added ? 'Kuyruğa eklendi' : 'Zaten kuyrukta',
+      added ? `“${song.title}” kuyruğun sonuna eklendi.` : 'Bu parça kuyrukta zaten bulunuyor.',
+    );
+  };
+
+  const handleOptions = () => {
+    if (onOptionsPress) {
+      onOptionsPress(song.id);
+      return;
+    }
+    Alert.alert(song.title, song.artist, [
+      { text: 'Sıradaki çal', onPress: handlePlayNext },
+      { text: 'Kuyruğa ekle', onPress: handleAddToQueue },
+      { text: 'Vazgeç', style: 'cancel' },
+    ]);
   };
 
   return (
@@ -63,18 +99,18 @@ const SongListItem = ({ song, index, showIndex = true, onOptionsPress, queue = n
             />
           </TouchableOpacity>
 
-          {onOptionsPress && (
-            <TouchableOpacity
-              onPress={() => onOptionsPress(song.id)}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            >
-              <Ionicons
-                name="ellipsis-vertical"
-                size={18}
-                color={Colors.textSecondary}
-              />
-            </TouchableOpacity>
-          )}
+          <TouchableOpacity
+            onPress={handleOptions}
+            style={styles.optionsButton}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            accessibilityLabel={`${song.title} seçenekleri`}
+          >
+            <Ionicons
+              name="ellipsis-vertical"
+              size={18}
+              color={Colors.textSecondary}
+            />
+          </TouchableOpacity>
         </View>
       </TouchableOpacity>
     </Animated.View>
@@ -161,6 +197,12 @@ const styles = StyleSheet.create({
   },
   likeButton: {
     padding: 4,
+  },
+  optionsButton: {
+    minWidth: 28,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });
 
