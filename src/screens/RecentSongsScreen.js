@@ -90,6 +90,7 @@ const RecentSongsScreen = () => {
                   key={`${song.id}-${index}`}
                   song={song}
                   index={index + 1}
+                  queue={recentSongs}
                 />
               ))}
             </Animated.View>

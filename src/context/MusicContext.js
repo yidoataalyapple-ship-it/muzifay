@@ -309,15 +309,19 @@ export const MusicProvider = ({ children }) => {
   }, []);
 
   const toggleLike = useCallback(async (songId) => {
-    const nextLiked = likedSongsRef.current.includes(songId)
-      ? likedSongsRef.current.filter((id) => id !== songId)
-      : [...likedSongsRef.current, songId];
+    const previousLiked = likedSongsRef.current;
+    const nextLiked = previousLiked.includes(songId)
+      ? previousLiked.filter((id) => id !== songId)
+      : [...previousLiked, songId];
     likedSongsRef.current = nextLiked;
     setLikedSongs(nextLiked);
     try {
       await persist(STORAGE_KEYS.liked, nextLiked);
       return true;
     } catch {
+      likedSongsRef.current = previousLiked;
+      setLikedSongs(previousLiked);
+      Alert.alert('Kaydedilemedi', 'Beğeni değişikliği cihaza kaydedilemedi. Tekrar deneyin.');
       return false;
     }
   }, []);

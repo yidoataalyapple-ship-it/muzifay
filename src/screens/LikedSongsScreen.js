@@ -109,6 +109,7 @@ const LikedSongsScreen = () => {
                   key={song.id}
                   song={song}
                   index={index + 1}
+                  queue={likedSongsList}
                 />
               ))}
             </Animated.View>

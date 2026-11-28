@@ -29,13 +29,14 @@ const GENRES = [
 const SearchScreen = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedGenre, setSelectedGenre] = useState(null);
-  const { searchSongs, songs, playSong } = useMusic();
+  const { searchSongs, songs, localSongs } = useMusic();
 
   const searchResults = searchSongs(searchQuery);
   const isSearching = searchQuery.length > 0;
+  const allSongs = [...songs, ...localSongs];
 
   const genreSongs = selectedGenre
-    ? songs.filter(s => s.genre === selectedGenre)
+    ? allSongs.filter(s => s.genre === selectedGenre)
     : [];
 
   const handleGenrePress = (genreName) => {
@@ -46,10 +47,6 @@ const SearchScreen = () => {
     }
   };
 
-  const handlePlayGenre = (song) => {
-    const genreQueue = songs.filter(s => s.genre === selectedGenre);
-    playSong(song, genreQueue);
-  };
 
   return (
     <GradientBackground colors={Gradients.dark}>
@@ -105,6 +102,7 @@ const SearchScreen = () => {
                       key={song.id}
                       song={song}
                       index={index + 1}
+                      queue={searchResults}
                     />
                   ))}
                 </>
@@ -142,6 +140,7 @@ const SearchScreen = () => {
                     key={song.id}
                     song={song}
                     index={index + 1}
+                    queue={genreSongs}
                   />
                 ))
               ) : (

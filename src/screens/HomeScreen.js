@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import {
   View,
   Text,
@@ -19,8 +19,8 @@ import Animated, { FadeInUp, FadeIn } from 'react-native-reanimated';
 const HomeScreen = ({ navigation }) => {
   const { songs, albums, currentSong, playSong, getLikedSongsList, recentSongs } = useMusic();
 
-  const recentSongsList = songs.slice(0, 6);
-  const popularSongs = [...songs].sort(() => Math.random() - 0.5).slice(0, 5);
+  const recentSongsList = recentSongs.length ? recentSongs.slice(0, 6) : songs.slice(0, 6);
+  const popularSongs = useMemo(() => [...songs].sort(() => Math.random() - 0.5).slice(0, 5), [songs]);
   const likedSongsList = getLikedSongsList();
 
   const greeting = () => {
@@ -70,7 +70,7 @@ const HomeScreen = ({ navigation }) => {
                     styles.quickItem,
                     currentSong?.id === song.id && styles.quickItemActive,
                   ]}
-                  onPress={() => playSong(song)}
+                  onPress={() => playSong(song, recentSongsList)}
                   activeOpacity={0.7}
                 >
                   <View style={styles.quickItemContent}>
@@ -107,7 +107,7 @@ const HomeScreen = ({ navigation }) => {
                   <TouchableOpacity
                     key={`recent-${song.id}`}
                     style={styles.recentCard}
-                    onPress={() => playSong(song)}
+                    onPress={() => playSong(song, recentSongs)}
                     activeOpacity={0.8}
                   >
                     <View style={styles.recentCardContent}>
@@ -151,6 +151,7 @@ const HomeScreen = ({ navigation }) => {
                 key={song.id}
                 song={song}
                 index={index + 1}
+                queue={popularSongs}
               />
             ))}
           </Animated.View>
@@ -169,6 +170,7 @@ const HomeScreen = ({ navigation }) => {
                   key={song.id}
                   song={song}
                   index={index + 1}
+                  queue={likedSongsList}
                 />
               ))}
             </Animated.View>
@@ -184,6 +186,7 @@ const HomeScreen = ({ navigation }) => {
                 key={song.id}
                 song={song}
                 index={index + 1}
+                queue={songs}
               />
             ))}
           </Animated.View>
