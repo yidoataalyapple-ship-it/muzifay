@@ -5,11 +5,11 @@ React Native ve Expo SDK 50 ile geliştirilen, katalog parçalarını ve cihazda
 ## Özellikler
 
 - **Güvenilir oynatma:** Çalma/duraklatma, hassas konum kaydırma, önceki/sonraki parça, karıştırma ve üç tekrar modu.
-- **Canlı kuyruk:** Kuyruktaki parçaya geçme, parçayı kuyruktan çıkarma ve parça bitiminde otomatik ilerleme.
+- **Canlı kuyruk:** Her parça listesinden sıradaki çalma ve kuyruğa ekleme; kuyruktaki parçaya geçme, parça çıkarma, sonraki parçaları temizleme ve parça bitiminde otomatik ilerleme.
 - **Kalıcı çalma listeleri:** Liste oluşturma, yeniden adlandırma, silme, katalogdan veya cihazdan parça ekleme/çıkarma.
 - **Yerel müzik:** Çoklu ses dosyası seçimi; dosyalar geçici önbellek yerine uygulamanın kalıcı alanına kopyalanır.
 - **Beğeniler ve geçmiş:** Yerel parçalar dahil beğenilenler ve son 30 çalınan parça cihazda saklanır.
-- **Oynatıcı araçları:** Sistem paylaşımı, yerel ses dosyası paylaşımı ve süre sonunda gerçekten duraklatan uyku zamanlayıcısı.
+- **Oynatıcı araçları:** Sistem paylaşımı, yerel ses dosyası paylaşımı, süre sonunda gerçekten duraklatan uyku zamanlayıcısı ve cihazda saklanan 0,75×–2× oynatma hızı.
 - **Misafir profili:** Görünür ad giriş yapmadan da cihazda kalıcıdır; gerçek koleksiyon ve depolama istatistikleri gösterilir.
 - **Ölçülü reklam:** Açılış reklamı yoktur. Tek ortak banner kullanılır; tamamlanan ödüllü reklam 30 dakika reklamsız kullanım sağlar ve yeni ödül süreyi uzatır.
 
@@ -60,6 +60,9 @@ Bu sürüm hesapla giriş/kayıt arayüzü sunmaz; profil adı misafir olarak ci
 ```bash
 # Statik kod denetimi
 npm run lint
+
+# Kuyruk mantığı birim testleri
+npm test
 
 # Expo bağımlılık ve yapılandırma denetimi
 npx expo-doctor
