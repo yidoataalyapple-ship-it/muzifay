@@ -1,25 +1,32 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  View,
-  Text,
-  Image,
-  TouchableOpacity,
-  StyleSheet,
+  Alert,
   Dimensions,
+  FlatList,
+  Image,
+  Modal,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
+import Slider from '@react-native-community/slider';
+import * as Sharing from 'expo-sharing';
+import Animated, { FadeIn, FadeInUp } from 'react-native-reanimated';
 import { Colors, Gradients } from '../theme/colors';
 import { useMusic } from '../context/MusicContext';
 import PlayerControls from '../components/PlayerControls';
 import GradientBackground from '../components/GradientBackground';
-import AdBanner from '../components/AdBanner';
-import Animated, { FadeIn, FadeInUp } from 'react-native-reanimated';
 
 const { width } = Dimensions.get('window');
-const COVER_SIZE = width * 0.75;
+const COVER_SIZE = Math.min(width * 0.67, 320);
+const TIMER_OPTIONS = [5, 15, 30, 45, 60];
 
 const PlayerScreen = () => {
   const navigation = useNavigation();
@@ -30,27 +37,39 @@ const PlayerScreen = () => {
     duration,
     isLiked,
     toggleLike,
-    togglePlay,
     seekTo,
     formatTime,
+    queue,
+    queueIndex,
+    playQueueIndex,
+    removeFromQueue,
+    sleepTimerEnd,
+    setSleepTimer,
+    playlists,
+    addSongToPlaylist,
   } = useMusic();
+  const [queueVisible, setQueueVisible] = useState(false);
+  const [timerVisible, setTimerVisible] = useState(false);
+  const [optionsVisible, setOptionsVisible] = useState(false);
+  const [seekPreview, setSeekPreview] = useState(null);
+  const [now, setNow] = useState(Date.now());
+
+  useEffect(() => {
+    if (!sleepTimerEnd) return undefined;
+    setNow(Date.now());
+    const interval = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(interval);
+  }, [sleepTimerEnd]);
 
   if (!currentSong) {
     return (
       <GradientBackground colors={Gradients.player}>
         <SafeAreaView style={styles.container}>
           <View style={styles.emptyContainer}>
-            <Ionicons
-              name="musical-note"
-              size={64}
-              color={Colors.textMuted}
-            />
-            <Text style={styles.emptyText}>Sarki secilmedi</Text>
-            <TouchableOpacity
-              style={styles.backButton}
-              onPress={() => navigation.goBack()}
-            >
-              <Text style={styles.backButtonText}>Geri Don</Text>
+            <Ionicons name="musical-note" size={64} color={Colors.textMuted} />
+            <Text style={styles.emptyText}>Şarkı seçilmedi</Text>
+            <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
+              <Text style={styles.backButtonText}>Geri Dön</Text>
             </TouchableOpacity>
           </View>
         </SafeAreaView>
@@ -58,285 +77,335 @@ const PlayerScreen = () => {
     );
   }
 
-  const progress = duration > 0 ? (position / duration) * 100 : 0;
+  const remainingMinutes = sleepTimerEnd ? Math.max(0, Math.ceil((sleepTimerEnd - now) / 60000)) : 0;
 
-  const handleSeek = (event) => {
-    const { locationX } = event.nativeEvent;
-    const percentage = locationX / (width - 64);
-    const newPosition = percentage * duration;
-    seekTo(newPosition);
+  const handleShare = async () => {
+    try {
+      if (currentSong.isLocal && await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(currentSong.url, {
+          dialogTitle: `${currentSong.title} parçasını paylaş`,
+          mimeType: 'audio/*',
+        });
+      } else {
+        await Share.share({
+          title: currentSong.title,
+          message: `${currentSong.title} — ${currentSong.artist}\n${currentSong.url}`,
+        });
+      }
+    } catch (error) {
+      if (error?.message && !error.message.toLowerCase().includes('cancel')) {
+        Alert.alert('Paylaşılamadı', 'Paylaşım menüsü açılamadı. Tekrar deneyin.');
+      }
+    }
+  };
+
+  const handleSeek = async (value) => {
+    setSeekPreview(null);
+    await seekTo(value);
+  };
+
+  const handleAddToPlaylist = async (playlist) => {
+    try {
+      const added = await addSongToPlaylist(playlist.id, currentSong);
+      setOptionsVisible(false);
+      Alert.alert(added ? 'Listeye eklendi' : 'Zaten listede', `${currentSong.title} · ${playlist.title}`);
+    } catch (error) {
+      Alert.alert('Eklenemedi', error.message);
+    }
+  };
+
+  const handleRemoveFromQueue = (song) => {
+    if (queue.length === 1) {
+      Alert.alert('Kuyruktaki son parça', 'Bu parça kaldırılırsa oynatma duracak.', [
+        { text: 'Vazgeç', style: 'cancel' },
+        { text: 'Kaldır', style: 'destructive', onPress: () => removeFromQueue(song.id) },
+      ]);
+      return;
+    }
+    removeFromQueue(song.id);
   };
 
   return (
     <GradientBackground colors={Gradients.player}>
-      <SafeAreaView style={styles.container} edges={['top']}>
-        {/* Ust Banner Reklam */}
-        <AdBanner size="BANNER" />
-
-        {/* Header */}
+      <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
         <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => navigation.goBack()}
-            style={styles.headerButton}
-            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-          >
+          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.headerButton} accessibilityLabel="Oynatıcıyı kapat">
             <Ionicons name="chevron-down" size={28} color={Colors.textPrimary} />
           </TouchableOpacity>
           <View style={styles.headerText}>
-            <Text style={styles.headerTitle}>Simdi Caliyor</Text>
+            <Text style={styles.headerTitle}>Şimdi Çalıyor</Text>
+            <Text style={styles.headerSubtitle} numberOfLines={1}>{queue.length} parçalık kuyruk</Text>
           </View>
-          <TouchableOpacity style={styles.headerButton}>
+          <TouchableOpacity style={styles.headerButton} onPress={() => setOptionsVisible(true)} accessibilityLabel="Parça seçenekleri">
             <Ionicons name="ellipsis-horizontal" size={24} color={Colors.textPrimary} />
           </TouchableOpacity>
         </View>
 
-        {/* Kapak Fotografi */}
-        <Animated.View entering={FadeIn.delay(200)} style={styles.coverContainer}>
-          <LinearGradient
-            colors={Gradients.main}
-            style={styles.coverGradient}
-          >
-            <Image
-              source={{ uri: currentSong.cover }}
-              style={styles.cover}
-              resizeMode="cover"
-            />
-          </LinearGradient>
-        </Animated.View>
+        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} bounces={false}>
+          <Animated.View entering={FadeIn.duration(250)} style={styles.coverContainer}>
+            <LinearGradient colors={Gradients.main} style={styles.coverGradient}>
+              <Image source={{ uri: currentSong.cover }} style={styles.cover} resizeMode="cover" />
+            </LinearGradient>
+          </Animated.View>
 
-        {/* Sarki Bilgisi */}
-        <Animated.View entering={FadeInUp.delay(300)} style={styles.infoContainer}>
-          <View style={styles.titleRow}>
-            <View style={styles.titleContainer}>
-              <Text style={styles.title} numberOfLines={1}>
-                {currentSong.title}
-              </Text>
-              <Text style={styles.artist} numberOfLines={1}>
-                {currentSong.artist}
-              </Text>
+          <Animated.View entering={FadeInUp.duration(250)} style={styles.infoContainer}>
+            <View style={styles.titleRow}>
+              <View style={styles.titleContainer}>
+                <Text style={styles.title} numberOfLines={2}>{currentSong.title}</Text>
+                <Text style={styles.artist} numberOfLines={1}>{currentSong.artist}</Text>
+              </View>
+              <TouchableOpacity onPress={() => toggleLike(currentSong.id)} style={styles.likeButton} accessibilityLabel="Parçayı beğen">
+                <Ionicons
+                  name={isLiked(currentSong.id) ? 'heart' : 'heart-outline'}
+                  size={28}
+                  color={isLiked(currentSong.id) ? Colors.primary : Colors.textPrimary}
+                />
+              </TouchableOpacity>
             </View>
-            <TouchableOpacity
-              onPress={() => toggleLike(currentSong.id)}
-              style={styles.likeButton}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            >
-              <Ionicons
-                name={isLiked(currentSong.id) ? 'heart' : 'heart-outline'}
-                size={28}
-                color={isLiked(currentSong.id) ? Colors.primary : Colors.textPrimary}
-              />
+          </Animated.View>
+
+          <View style={styles.progressContainer}>
+            <Slider
+              style={styles.slider}
+              minimumValue={0}
+              maximumValue={Math.max(duration, 1)}
+              value={seekPreview ?? Math.min(position, Math.max(duration, 1))}
+              minimumTrackTintColor={Colors.primary}
+              maximumTrackTintColor={Colors.progressBarBackground}
+              thumbTintColor={Colors.textPrimary}
+              onValueChange={setSeekPreview}
+              onSlidingComplete={handleSeek}
+              disabled={!duration}
+              accessibilityLabel="Parça konumu"
+            />
+            <View style={styles.timeContainer}>
+              <Text style={styles.timeText}>{formatTime(seekPreview ?? position)}</Text>
+              <Text style={styles.timeText}>{formatTime(duration)}</Text>
+            </View>
+          </View>
+
+          <Animated.View entering={FadeInUp.delay(80)} style={styles.controlsContainer}>
+            <PlayerControls size="large" />
+          </Animated.View>
+
+          <View style={styles.footerButtons}>
+            <TouchableOpacity style={styles.footerButton} onPress={handleShare}>
+              <Ionicons name="share-outline" size={22} color={Colors.textSecondary} />
+              <Text style={styles.footerText}>Paylaş</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.footerButton} onPress={() => setQueueVisible(true)}>
+              <Ionicons name="list-outline" size={22} color={Colors.textSecondary} />
+              <Text style={styles.footerText}>Kuyruk</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.footerButton} onPress={() => setTimerVisible(true)}>
+              <View style={styles.timerIcon}>
+                <Ionicons name="timer-outline" size={22} color={sleepTimerEnd ? Colors.primary : Colors.textSecondary} />
+                {sleepTimerEnd ? <View style={styles.timerDot} /> : null}
+              </View>
+              <Text style={[styles.footerText, sleepTimerEnd && styles.activeFooterText]}>
+                {sleepTimerEnd ? `${remainingMinutes} dk` : 'Zamanlayıcı'}
+              </Text>
             </TouchableOpacity>
           </View>
-        </Animated.View>
+        </ScrollView>
 
-        {/* Progress Bar */}
-        <Animated.View entering={FadeInUp.delay(400)} style={styles.progressContainer}>
-          <TouchableOpacity
-            style={styles.progressBarBackground}
-            onPress={handleSeek}
-            activeOpacity={1}
-          >
-            <View style={styles.progressBar}>
-              <View
-                style={[
-                  styles.progressFill,
-                  { width: `${progress}%` },
-                ]}
-              />
-              <View
-                style={[
-                  styles.progressThumb,
-                  { left: `${progress}%` },
-                ]}
+        <Modal visible={queueVisible} animationType="slide" transparent onRequestClose={() => setQueueVisible(false)}>
+          <View style={styles.modalOverlay}>
+            <TouchableOpacity style={styles.modalDismiss} activeOpacity={1} onPress={() => setQueueVisible(false)} />
+            <View style={styles.sheet}>
+              <View style={styles.sheetHandle} />
+              <View style={styles.sheetHeader}>
+                <View>
+                  <Text style={styles.sheetTitle}>Çalma Kuyruğu</Text>
+                  <Text style={styles.sheetSubtitle}>{queue.length} parça</Text>
+                </View>
+                <TouchableOpacity style={styles.closeButton} onPress={() => setQueueVisible(false)}>
+                  <Ionicons name="close" size={24} color={Colors.textPrimary} />
+                </TouchableOpacity>
+              </View>
+              <FlatList
+                data={queue}
+                keyExtractor={(item, index) => `${item.id}-${index}`}
+                style={styles.queueList}
+                renderItem={({ item, index }) => (
+                  <View style={[styles.queueRow, index === queueIndex && styles.activeQueueRow]}>
+                    <TouchableOpacity style={styles.queueMain} onPress={() => playQueueIndex(index)}>
+                      <View style={styles.queueIndex}>
+                        <Ionicons
+                          name={index === queueIndex && isPlaying ? 'volume-medium' : 'musical-note-outline'}
+                          size={18}
+                          color={index === queueIndex ? Colors.primary : Colors.textSecondary}
+                        />
+                      </View>
+                      <View style={styles.queueInfo}>
+                        <Text style={[styles.queueTitle, index === queueIndex && styles.activeQueueText]} numberOfLines={1}>{item.title}</Text>
+                        <Text style={styles.queueArtist} numberOfLines={1}>{item.artist}</Text>
+                      </View>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.queueRemove} onPress={() => handleRemoveFromQueue(item)} accessibilityLabel="Kuyruktan çıkar">
+                      <Ionicons name="remove-circle-outline" size={22} color={Colors.textSecondary} />
+                    </TouchableOpacity>
+                  </View>
+                )}
               />
             </View>
-          </TouchableOpacity>
-          <View style={styles.timeContainer}>
-            <Text style={styles.timeText}>{formatTime(position)}</Text>
-            <Text style={styles.timeText}>{formatTime(duration)}</Text>
           </View>
-        </Animated.View>
+        </Modal>
 
-        {/* Kontroller */}
-        <Animated.View entering={FadeInUp.delay(500)} style={styles.controlsContainer}>
-          <PlayerControls size="large" />
-        </Animated.View>
+        <Modal visible={timerVisible} animationType="fade" transparent onRequestClose={() => setTimerVisible(false)}>
+          <View style={styles.centeredOverlay}>
+            <TouchableOpacity style={styles.modalDismiss} activeOpacity={1} onPress={() => setTimerVisible(false)} />
+            <View style={styles.timerSheet}>
+              <Text style={styles.sheetTitle}>Uyku Zamanlayıcısı</Text>
+              <Text style={styles.timerDescription}>Süre dolduğunda müzik otomatik olarak duraklatılır.</Text>
+              {sleepTimerEnd ? (
+                <TouchableOpacity style={styles.cancelTimerButton} onPress={() => { setSleepTimer(null); setTimerVisible(false); }}>
+                  <Ionicons name="close-circle-outline" size={22} color={Colors.error} />
+                  <Text style={styles.cancelTimerText}>Zamanlayıcıyı kapat · {remainingMinutes} dk kaldı</Text>
+                </TouchableOpacity>
+              ) : null}
+              <View style={styles.timerGrid}>
+                {TIMER_OPTIONS.map((minutes) => (
+                  <TouchableOpacity
+                    key={minutes}
+                    style={styles.timerOption}
+                    onPress={() => { setSleepTimer(minutes); setTimerVisible(false); }}
+                  >
+                    <Text style={styles.timerOptionNumber}>{minutes}</Text>
+                    <Text style={styles.timerOptionUnit}>dakika</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <TouchableOpacity style={styles.simpleCloseButton} onPress={() => setTimerVisible(false)}>
+                <Text style={styles.simpleCloseText}>Vazgeç</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </Modal>
 
-        {/* Alt Butonlar */}
-        <View style={styles.footerButtons}>
-          <TouchableOpacity style={styles.footerButton}>
-            <Ionicons
-              name="share-outline"
-              size={22}
-              color={Colors.textSecondary}
-            />
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.footerButton}>
-            <Ionicons
-              name="list-outline"
-              size={22}
-              color={Colors.textSecondary}
-            />
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.footerButton}>
-            <Ionicons
-              name="timer-outline"
-              size={22}
-              color={Colors.textSecondary}
-            />
-          </TouchableOpacity>
-        </View>
-
-        {/* Alt Banner Reklam */}
-        <AdBanner size="ANCHORED_ADAPTIVE_BANNER" />
+        <Modal visible={optionsVisible} animationType="slide" transparent onRequestClose={() => setOptionsVisible(false)}>
+          <View style={styles.modalOverlay}>
+            <TouchableOpacity style={styles.modalDismiss} activeOpacity={1} onPress={() => setOptionsVisible(false)} />
+            <View style={styles.optionsSheet}>
+              <View style={styles.sheetHandle} />
+              <View style={styles.optionSong}>
+                <Image source={{ uri: currentSong.cover }} style={styles.optionCover} />
+                <View style={styles.queueInfo}>
+                  <Text style={styles.queueTitle} numberOfLines={1}>{currentSong.title}</Text>
+                  <Text style={styles.queueArtist}>{currentSong.artist}</Text>
+                </View>
+              </View>
+              <TouchableOpacity style={styles.shareOption} onPress={() => { setOptionsVisible(false); handleShare(); }}>
+                <Ionicons name="share-outline" size={22} color={Colors.textPrimary} />
+                <Text style={styles.shareOptionText}>Parçayı paylaş</Text>
+              </TouchableOpacity>
+              <Text style={styles.addToLabel}>Çalma listesine ekle</Text>
+              {playlists.length === 0 ? (
+                <View style={styles.noPlaylistBox}>
+                  <Text style={styles.noPlaylistText}>Önce Kitaplığın sekmesinden bir çalma listesi oluşturun.</Text>
+                  <TouchableOpacity
+                    style={styles.goLibraryButton}
+                    onPress={() => { setOptionsVisible(false); navigation.navigate('Main', { screen: 'Library' }); }}
+                  >
+                    <Text style={styles.goLibraryText}>Kitaplığa git</Text>
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <ScrollView style={styles.playlistOptions}>
+                  {playlists.map((playlist) => (
+                    <TouchableOpacity key={playlist.id} style={styles.playlistOption} onPress={() => handleAddToPlaylist(playlist)}>
+                      <Ionicons name="list" size={20} color={Colors.primaryLight} />
+                      <Text style={styles.playlistOptionText} numberOfLines={1}>{playlist.title}</Text>
+                      <Ionicons name="add" size={22} color={Colors.textSecondary} />
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+              )}
+              <TouchableOpacity style={styles.simpleCloseButton} onPress={() => setOptionsVisible(false)}>
+                <Text style={styles.simpleCloseText}>Kapat</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </Modal>
       </SafeAreaView>
     </GradientBackground>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  emptyContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  emptyText: {
-    color: Colors.textSecondary,
-    fontSize: 18,
-    marginTop: 16,
-  },
-  backButton: {
-    marginTop: 24,
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    backgroundColor: Colors.surface,
-    borderRadius: 24,
-  },
-  backButtonText: {
-    color: Colors.textPrimary,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-  },
-  headerButton: {
-    padding: 8,
-    width: 44,
-    alignItems: 'center',
-  },
-  headerText: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  headerTitle: {
-    color: Colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '600',
-    letterSpacing: 1,
-    textTransform: 'uppercase',
-  },
-  coverContainer: {
-    alignItems: 'center',
-    marginTop: 10,
-    marginBottom: 24,
-  },
-  coverGradient: {
-    padding: 3,
-    borderRadius: 16,
-  },
-  cover: {
-    width: COVER_SIZE,
-    height: COVER_SIZE,
-    borderRadius: 14,
-  },
-  infoContainer: {
-    paddingHorizontal: 32,
-    marginBottom: 20,
-  },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  titleContainer: {
-    flex: 1,
-  },
-  title: {
-    color: Colors.textPrimary,
-    fontSize: 22,
-    fontWeight: 'bold',
-  },
-  artist: {
-    color: Colors.textSecondary,
-    fontSize: 16,
-    marginTop: 4,
-  },
-  likeButton: {
-    padding: 8,
-    marginLeft: 8,
-  },
-  progressContainer: {
-    paddingHorizontal: 32,
-    marginBottom: 12,
-  },
-  progressBarBackground: {
-    height: 24,
-    justifyContent: 'center',
-  },
-  progressBar: {
-    height: 4,
-    backgroundColor: Colors.progressBarBackground,
-    borderRadius: 2,
-    position: 'relative',
-  },
-  progressFill: {
-    height: '100%',
-    backgroundColor: Colors.primary,
-    borderRadius: 2,
-  },
-  progressThumb: {
-    position: 'absolute',
-    top: -5,
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: Colors.textPrimary,
-    marginLeft: -7,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 4,
-  },
-  timeContainer: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 4,
-  },
-  timeText: {
-    color: Colors.textSecondary,
-    fontSize: 11,
-  },
-  controlsContainer: {
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  footerButtons: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 48,
-    marginBottom: 16,
-  },
-  footerButton: {
-    padding: 8,
-  },
+  container: { flex: 1 },
+  content: { flexGrow: 1, justifyContent: 'space-between', paddingBottom: 8 },
+  emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+  emptyText: { color: Colors.textSecondary, fontSize: 18, marginTop: 16 },
+  backButton: { marginTop: 24, paddingHorizontal: 24, minHeight: 44, justifyContent: 'center', backgroundColor: Colors.surface, borderRadius: 24 },
+  backButtonText: { color: Colors.textPrimary, fontSize: 14, fontWeight: '600' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingVertical: 6 },
+  headerButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  headerText: { flex: 1, alignItems: 'center' },
+  headerTitle: { color: Colors.textSecondary, fontSize: 11, fontWeight: '600', letterSpacing: 1.2, textTransform: 'uppercase' },
+  headerSubtitle: { color: Colors.textMuted, fontSize: 11, marginTop: 3 },
+  coverContainer: { alignItems: 'center', marginTop: 6, marginBottom: 18 },
+  coverGradient: { padding: 3, borderRadius: 18 },
+  cover: { width: COVER_SIZE, height: COVER_SIZE, borderRadius: 15 },
+  infoContainer: { paddingHorizontal: 30, marginBottom: 8 },
+  titleRow: { flexDirection: 'row', alignItems: 'center' },
+  titleContainer: { flex: 1 },
+  title: { color: Colors.textPrimary, fontSize: 22, fontWeight: 'bold', lineHeight: 28 },
+  artist: { color: Colors.textSecondary, fontSize: 16, marginTop: 4 },
+  likeButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center', marginLeft: 8 },
+  progressContainer: { paddingHorizontal: 24 },
+  slider: { width: '100%', height: 40 },
+  timeContainer: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 8, marginTop: -4 },
+  timeText: { color: Colors.textSecondary, fontSize: 11 },
+  controlsContainer: { alignItems: 'center', marginVertical: 8 },
+  footerButtons: { flexDirection: 'row', justifyContent: 'center', gap: 34, paddingTop: 8 },
+  footerButton: { minWidth: 64, minHeight: 52, alignItems: 'center', justifyContent: 'center', gap: 5 },
+  footerText: { color: Colors.textSecondary, fontSize: 11 },
+  activeFooterText: { color: Colors.primary },
+  timerIcon: { position: 'relative' },
+  timerDot: { position: 'absolute', right: -3, top: -2, width: 6, height: 6, borderRadius: 3, backgroundColor: Colors.primary },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.72)', justifyContent: 'flex-end' },
+  modalDismiss: { flex: 1 },
+  sheet: { backgroundColor: Colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 24, maxHeight: '76%' },
+  sheetHandle: { width: 38, height: 4, borderRadius: 2, backgroundColor: Colors.divider, alignSelf: 'center', marginBottom: 18 },
+  sheetHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 },
+  sheetTitle: { color: Colors.textPrimary, fontSize: 21, fontWeight: 'bold' },
+  sheetSubtitle: { color: Colors.textSecondary, fontSize: 13, marginTop: 4 },
+  closeButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  queueList: { flexGrow: 0 },
+  queueRow: { flexDirection: 'row', alignItems: 'center', borderRadius: 10, minHeight: 62 },
+  activeQueueRow: { backgroundColor: 'rgba(139,92,246,0.12)' },
+  queueMain: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 62 },
+  queueIndex: { width: 34, alignItems: 'center' },
+  queueInfo: { flex: 1, marginLeft: 10 },
+  queueTitle: { color: Colors.textPrimary, fontSize: 15, fontWeight: '500' },
+  queueArtist: { color: Colors.textSecondary, fontSize: 12, marginTop: 3 },
+  activeQueueText: { color: Colors.primary },
+  queueRemove: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center' },
+  centeredOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.76)', justifyContent: 'center', padding: 24 },
+  timerSheet: { backgroundColor: Colors.surface, borderRadius: 22, padding: 24 },
+  timerDescription: { color: Colors.textSecondary, fontSize: 14, lineHeight: 20, marginTop: 8, marginBottom: 18 },
+  timerGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  timerOption: { width: '30%', flexGrow: 1, backgroundColor: Colors.background, borderRadius: 12, minHeight: 70, alignItems: 'center', justifyContent: 'center' },
+  timerOptionNumber: { color: Colors.textPrimary, fontSize: 22, fontWeight: 'bold' },
+  timerOptionUnit: { color: Colors.textSecondary, fontSize: 11, marginTop: 2 },
+  cancelTimerButton: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, marginBottom: 14 },
+  cancelTimerText: { color: Colors.error, fontSize: 13, flex: 1 },
+  simpleCloseButton: { minHeight: 46, alignItems: 'center', justifyContent: 'center', marginTop: 12 },
+  simpleCloseText: { color: Colors.textSecondary, fontSize: 15, fontWeight: '600' },
+  optionsSheet: { backgroundColor: Colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 22, maxHeight: '78%' },
+  optionSong: { flexDirection: 'row', alignItems: 'center', marginBottom: 14 },
+  optionCover: { width: 48, height: 48, borderRadius: 7 },
+  shareOption: { flexDirection: 'row', alignItems: 'center', minHeight: 50, gap: 12, borderBottomWidth: 1, borderBottomColor: Colors.divider },
+  shareOptionText: { color: Colors.textPrimary, fontSize: 15 },
+  addToLabel: { color: Colors.textSecondary, fontSize: 12, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.8, marginTop: 18, marginBottom: 8 },
+  playlistOptions: { flexGrow: 0 },
+  playlistOption: { flexDirection: 'row', alignItems: 'center', minHeight: 52, gap: 12 },
+  playlistOptionText: { flex: 1, color: Colors.textPrimary, fontSize: 15 },
+  noPlaylistBox: { paddingVertical: 8 },
+  noPlaylistText: { color: Colors.textSecondary, fontSize: 14, lineHeight: 20 },
+  goLibraryButton: { minHeight: 44, justifyContent: 'center' },
+  goLibraryText: { color: Colors.primaryLight, fontSize: 14, fontWeight: '600' },
 });
 
 export default PlayerScreen;
