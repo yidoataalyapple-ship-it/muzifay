@@ -21,7 +21,7 @@ export const AuthProvider = ({ children }) => {
 
   useEffect(() => {
     AsyncStorage.getItem(GUEST_NAME_KEY).then((name) => {
-      if (name) setGuestName(name);
+      if (name) {setGuestName(name);}
     }).catch(() => {});
 
     const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
@@ -69,7 +69,7 @@ export const AuthProvider = ({ children }) => {
 
   const updateDisplayName = async (name) => {
     const cleanName = name.trim();
-    if (!cleanName) throw new Error('Görünür ad boş olamaz.');
+    if (!cleanName) {throw new Error('Görünür ad boş olamaz.');}
     if (user) {
       await updateFirebaseProfile(user, { displayName: cleanName });
       setAccountName(cleanName);

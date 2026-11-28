@@ -19,7 +19,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Slider from '@react-native-community/slider';
 import * as Sharing from 'expo-sharing';
 import Animated, { FadeIn, FadeInUp } from 'react-native-reanimated';
-import { Colors, Gradients } from '../theme/colors';
+import { useTheme } from '../context/SettingsContext';
 import { PLAYBACK_RATES, useMusic } from '../context/MusicContext';
 import PlayerControls from '../components/PlayerControls';
 import GradientBackground from '../components/GradientBackground';
@@ -29,6 +29,8 @@ const COVER_SIZE = Math.min(width * 0.67, 320);
 const TIMER_OPTIONS = [5, 15, 30, 45, 60];
 
 const PlayerScreen = () => {
+  const { Colors, Gradients } = useTheme();
+  const styles = React.useMemo(() => createStyles(Colors), [Colors]);
   const navigation = useNavigation();
   const {
     currentSong,
@@ -59,7 +61,7 @@ const PlayerScreen = () => {
   const [now, setNow] = useState(Date.now());
 
   useEffect(() => {
-    if (!sleepTimerEnd) return undefined;
+    if (!sleepTimerEnd) {return undefined;}
     setNow(Date.now());
     const interval = setInterval(() => setNow(Date.now()), 30000);
     return () => clearInterval(interval);
@@ -111,7 +113,7 @@ const PlayerScreen = () => {
 
   const handlePlaybackRate = async (rate) => {
     const changed = await changePlaybackRate(rate);
-    if (changed) setSpeedVisible(false);
+    if (changed) {setSpeedVisible(false);}
   };
 
   const handleAddToPlaylist = async (playlist) => {
@@ -161,7 +163,7 @@ const PlayerScreen = () => {
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} bounces={false}>
           <Animated.View entering={FadeIn.duration(250)} style={styles.coverContainer}>
             <LinearGradient colors={Gradients.main} style={styles.coverGradient}>
-              <Image source={{ uri: currentSong.cover }} style={styles.cover} resizeMode="cover" />
+              <Image source={currentSong.cover ? { uri: currentSong.cover } : require('../../assets/icon.png')} style={styles.cover} resizeMode="cover" />
             </LinearGradient>
           </Animated.View>
 
@@ -353,7 +355,7 @@ const PlayerScreen = () => {
             <View style={styles.optionsSheet}>
               <View style={styles.sheetHandle} />
               <View style={styles.optionSong}>
-                <Image source={{ uri: currentSong.cover }} style={styles.optionCover} />
+                <Image source={currentSong.cover ? { uri: currentSong.cover } : require('../../assets/icon.png')} style={styles.optionCover} />
                 <View style={styles.queueInfo}>
                   <Text style={styles.queueTitle} numberOfLines={1}>{currentSong.title}</Text>
                   <Text style={styles.queueArtist}>{currentSong.artist}</Text>
@@ -396,7 +398,7 @@ const PlayerScreen = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (Colors) => StyleSheet.create({
   container: { flex: 1 },
   content: { flexGrow: 1, justifyContent: 'space-between', paddingBottom: 8 },
   emptyContainer: { flex: 1, justifyContent: 'center', alignItems: 'center' },
@@ -441,7 +443,7 @@ const styles = StyleSheet.create({
   closeButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   queueList: { flexGrow: 0 },
   queueRow: { flexDirection: 'row', alignItems: 'center', borderRadius: 10, minHeight: 62 },
-  activeQueueRow: { backgroundColor: 'rgba(139,92,246,0.12)' },
+  activeQueueRow: { backgroundColor: Colors.surfaceHighlight },
   queueMain: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 62 },
   queueIndex: { width: 34, alignItems: 'center' },
   queueInfo: { flex: 1, marginLeft: 10 },
@@ -456,7 +458,7 @@ const styles = StyleSheet.create({
   timerOption: { width: '30%', flexGrow: 1, backgroundColor: Colors.background, borderRadius: 12, minHeight: 70, alignItems: 'center', justifyContent: 'center' },
   timerOptionNumber: { color: Colors.textPrimary, fontSize: 22, fontWeight: 'bold' },
   timerOptionUnit: { color: Colors.textSecondary, fontSize: 11, marginTop: 2 },
-  speedOptionActive: { borderWidth: 1, borderColor: Colors.primary, backgroundColor: 'rgba(139,92,246,0.12)' },
+  speedOptionActive: { borderWidth: 1, borderColor: Colors.primary, backgroundColor: Colors.surfaceHighlight },
   cancelTimerButton: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, marginBottom: 14 },
   cancelTimerText: { color: Colors.error, fontSize: 13, flex: 1 },
   simpleCloseButton: { minHeight: 46, alignItems: 'center', justifyContent: 'center', marginTop: 12 },

@@ -9,7 +9,7 @@ export const insertSongNext = (queue, currentIndex, song) => {
 
   if (existingIndex >= 0) {
     nextQueue.splice(existingIndex, 1);
-    if (existingIndex < nextIndex) nextIndex -= 1;
+    if (existingIndex < nextIndex) {nextIndex -= 1;}
   }
 
   const insertionIndex = Math.max(0, Math.min(nextIndex + 1, nextQueue.length));

@@ -2,15 +2,17 @@ import React from 'react';
 import { View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
-import { Colors } from '../theme/colors';
+import { useTheme } from '../context/SettingsContext';
 import { useMusic } from '../context/MusicContext';
 import Animated, { FadeInUp, FadeOutDown } from 'react-native-reanimated';
 
 const MiniPlayer = () => {
+  const { Colors } = useTheme();
+  const styles = React.useMemo(() => createStyles(Colors), [Colors]);
   const navigation = useNavigation();
   const { currentSong, isPlaying, togglePlay, playNext, position, duration } = useMusic();
 
-  if (!currentSong) return null;
+  if (!currentSong) {return null;}
 
   const handlePress = () => {
     navigation.navigate('Player');
@@ -31,7 +33,7 @@ const MiniPlayer = () => {
         </View>
 
         <View style={styles.content}>
-          <Image source={{ uri: currentSong.cover }} style={styles.cover} />
+          <Image source={currentSong.cover ? { uri: currentSong.cover } : require('../../assets/icon.png')} style={styles.cover} />
 
           <View style={styles.info}>
             <Text style={styles.title} numberOfLines={1}>
@@ -79,7 +81,7 @@ const MiniPlayer = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (Colors) => StyleSheet.create({
   container: {
     backgroundColor: Colors.playerBackground,
     borderTopWidth: 1,

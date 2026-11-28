@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { BannerAd, BannerAdSize, TestIds } from 'react-native-google-mobile-ads';
-import { Colors } from '../theme/colors';
+import { useTheme } from '../context/SettingsContext';
 import { useAds } from '../context/AdsContext';
 
 const BANNER_UNIT_ID = __DEV__
@@ -9,10 +9,12 @@ const BANNER_UNIT_ID = __DEV__
   : 'ca-app-pub-4492429510539065/5179858800';
 
 const AdBanner = ({ style, size = BannerAdSize.ANCHORED_ADAPTIVE_BANNER }) => {
+  const { Colors } = useTheme();
+  const styles = React.useMemo(() => createStyles(Colors), [Colors]);
   const { isAdFree } = useAds();
   const [failed, setFailed] = useState(false);
 
-  if (isAdFree || failed) return null;
+  if (isAdFree || failed) {return null;}
 
   return (
     <View style={[styles.container, style]}>
@@ -26,7 +28,7 @@ const AdBanner = ({ style, size = BannerAdSize.ANCHORED_ADAPTIVE_BANNER }) => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (Colors) => StyleSheet.create({
   container: {
     width: '100%',
     alignItems: 'center',

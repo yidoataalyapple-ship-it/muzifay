@@ -1,8 +1,10 @@
 import React from 'react';
-import { View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
-import { Colors } from '../theme/colors';
+import { Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
+import { useTheme } from '../context/SettingsContext';
 
 const AlbumCard = ({ album, onPress, size = 'medium' }) => {
+  const { Colors } = useTheme();
+  const styles = React.useMemo(() => createStyles(Colors), [Colors]);
   const isLarge = size === 'large';
 
   return (
@@ -28,7 +30,7 @@ const AlbumCard = ({ album, onPress, size = 'medium' }) => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (Colors) => StyleSheet.create({
   container: {
     width: 150,
     marginRight: 16,

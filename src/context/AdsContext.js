@@ -32,7 +32,7 @@ export const AdsProvider = ({ children }) => {
   }, []);
 
   useEffect(() => {
-    if (!adFreeUntil) return undefined;
+    if (!adFreeUntil) {return undefined;}
     setNow(Date.now());
     const interval = setInterval(() => setNow(Date.now()), 30000);
     return () => clearInterval(interval);
@@ -45,14 +45,14 @@ export const AdsProvider = ({ children }) => {
     const prepareRewardedAd = async () => {
       try {
         await mobileAds().initialize();
-        if (!active) return;
+        if (!active) {return;}
         const rewarded = RewardedAd.createForAdRequest(REWARDED_UNIT_ID, {
           requestNonPersonalizedAdsOnly: true,
         });
         rewardedRef.current = rewarded;
 
         unsubscribers.push(rewarded.addAdEventListener(AdEventType.LOADED, () => {
-          if (active) setRewardedLoaded(true);
+          if (active) {setRewardedLoaded(true);}
         }));
         unsubscribers.push(rewarded.addAdEventListener(RewardedAdEventType.EARNED_REWARD, () => {
           const until = Math.max(Date.now(), adFreeUntilRef.current) + REWARD_DURATION;
@@ -62,17 +62,17 @@ export const AdsProvider = ({ children }) => {
           AsyncStorage.setItem(AD_FREE_KEY, String(until)).catch(() => {});
         }));
         unsubscribers.push(rewarded.addAdEventListener(AdEventType.CLOSED, () => {
-          if (!active) return;
+          if (!active) {return;}
           setRewardedLoaded(false);
           rewarded.load();
         }));
         unsubscribers.push(rewarded.addAdEventListener(AdEventType.ERROR, () => {
-          if (active) setRewardedLoaded(false);
+          if (active) {setRewardedLoaded(false);}
         }));
         rewarded.load();
       } catch (error) {
         console.warn('Reklam hizmeti başlatılamadı:', error);
-        if (active) setRewardedLoaded(false);
+        if (active) {setRewardedLoaded(false);}
       }
     };
 
@@ -85,7 +85,7 @@ export const AdsProvider = ({ children }) => {
   }, []);
 
   const showRewarded = () => {
-    if (!rewardedRef.current || !rewardedLoaded) return false;
+    if (!rewardedRef.current || !rewardedLoaded) {return false;}
     rewardedRef.current.show();
     return true;
   };

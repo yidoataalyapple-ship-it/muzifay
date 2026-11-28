@@ -13,13 +13,15 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { FadeIn, FadeInUp } from 'react-native-reanimated';
-import { Colors, Gradients } from '../theme/colors';
+import { useTheme } from '../context/SettingsContext';
 import { useAuth } from '../context/AuthContext';
 import { useMusic } from '../context/MusicContext';
 import { useAds } from '../context/AdsContext';
 import GradientBackground from '../components/GradientBackground';
 
 const ProfileScreen = ({ navigation }) => {
+  const { Colors, Gradients, theme } = useTheme();
+  const styles = React.useMemo(() => createStyles(Colors), [Colors]);
   const { user, logout, updateDisplayName, displayName } = useAuth();
   const { songs, localSongs, likedSongs, playlists, recentSongs } = useMusic();
   const { rewardedLoaded, showRewarded, isAdFree, adFreeMinutes } = useAds();
@@ -46,6 +48,13 @@ const ProfileScreen = ({ navigation }) => {
       onPress: openProfileEditor,
     },
     {
+      id: 'settings',
+      title: 'Ayarlar ve temalar',
+      description: `${theme.name} · Oynatma, veri ve indirme tercihleri`,
+      icon: 'settings-outline',
+      onPress: () => navigation.navigate('Settings'),
+    },
+    {
       id: 'liked',
       title: 'Beğenilen Şarkılar',
       description: `${likedSongs.length} beğenilen parçayı aç`,
@@ -66,11 +75,11 @@ const ProfileScreen = ({ navigation }) => {
     {
       id: 'about',
       title: 'Hakkında',
-      description: 'Müzifay v1.1.0 · React Native + Expo',
+      description: 'Müzifay v1.3.0 · React Native + Expo',
       icon: 'information-circle-outline',
       onPress: () => Alert.alert(
         'Müzifay',
-        'Müzik kataloğunu ve cihazındaki ses dosyalarını çal; beğeniler, geçmiş ve çalma listeleri cihazında saklanır.\n\nSürüm: 1.1.0',
+        'Müzik kataloğunu ve cihazındaki ses dosyalarını çal; beğeniler, geçmiş ve çalma listeleri cihazında saklanır.\n\nSürüm: 1.3.0',
         [{ text: 'Tamam' }],
       ),
     },
@@ -176,17 +185,19 @@ const ProfileScreen = ({ navigation }) => {
             ))}
           </Animated.View>
 
-          <Animated.View entering={FadeInUp.delay(200)} style={styles.themeContainer}>
-            <View style={styles.themeInfo}>
-              <Ionicons name="color-palette" size={20} color={Colors.primary} />
-              <View style={styles.themeTextContainer}>
-                <Text style={styles.themeTitle}>Koyu Mor</Text>
-                <Text style={styles.themeDescription}>Uygulama teması</Text>
+          <Animated.View entering={FadeInUp.delay(200)}>
+            <TouchableOpacity style={styles.themeContainer} onPress={() => navigation.navigate('Settings')}>
+              <View style={styles.themeInfo}>
+                <Ionicons name="color-palette" size={20} color={Colors.primary} />
+                <View style={styles.themeTextContainer}>
+                  <Text style={styles.themeTitle}>{theme.name}</Text>
+                  <Text style={styles.themeDescription}>Temayı ve uygulama ayarlarını değiştir</Text>
+                </View>
               </View>
-            </View>
-            <View style={styles.themeBadge}>
-              <Text style={styles.themeBadgeText}>Aktif</Text>
-            </View>
+              <View style={styles.themeBadge}>
+                <Text style={styles.themeBadgeText}>Değiştir</Text>
+              </View>
+            </TouchableOpacity>
           </Animated.View>
 
           {user && (
@@ -235,7 +246,7 @@ const ProfileScreen = ({ navigation }) => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (Colors) => StyleSheet.create({
   container: { flex: 1 },
   scrollContent: { paddingTop: 20 },
   profileHeader: { alignItems: 'center', paddingVertical: 18, paddingHorizontal: 24 },
@@ -268,7 +279,7 @@ const styles = StyleSheet.create({
   themeTextContainer: { marginLeft: 12 },
   themeTitle: { color: Colors.textPrimary, fontSize: 15, fontWeight: '500' },
   themeDescription: { color: Colors.textMuted, fontSize: 12, marginTop: 2 },
-  themeBadge: { borderRadius: 12, backgroundColor: 'rgba(139,92,246,0.16)', paddingHorizontal: 12, paddingVertical: 6 },
+  themeBadge: { borderRadius: 12, backgroundColor: Colors.surfaceHighlight, paddingHorizontal: 12, paddingVertical: 6 },
   themeBadgeText: { color: Colors.primaryLight, fontSize: 11, fontWeight: '600' },
   logoutButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.surface, marginHorizontal: 20, borderRadius: 14, minHeight: 50, marginTop: 20, gap: 8 },
   logoutText: { color: Colors.error, fontSize: 15, fontWeight: '600' },

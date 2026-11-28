@@ -14,12 +14,14 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Colors, Gradients } from '../theme/colors';
+import { useTheme } from '../context/SettingsContext';
 import { useMusic } from '../context/MusicContext';
 import GradientBackground from '../components/GradientBackground';
 import SongListItem from '../components/SongListItem';
 
 const PlaylistDetailScreen = ({ navigation, route }) => {
+  const { Colors, Gradients } = useTheme();
+  const styles = React.useMemo(() => createStyles(Colors), [Colors]);
   const { playlistId } = route.params;
   const {
     playlists,
@@ -82,7 +84,7 @@ const PlaylistDetailScreen = ({ navigation, route }) => {
   };
 
   const handleShuffle = () => {
-    if (!playlistSongs.length) return;
+    if (!playlistSongs.length) {return;}
     const shuffled = [...playlistSongs].sort(() => Math.random() - 0.5);
     playSong(shuffled[0], shuffled);
   };
@@ -103,7 +105,7 @@ const PlaylistDetailScreen = ({ navigation, route }) => {
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           <View style={styles.coverSection}>
             <LinearGradient colors={Gradients.main} style={styles.coverBorder}>
-              <Image source={{ uri: playlist.cover }} style={styles.cover} />
+              <Image source={playlist.cover ? { uri: playlist.cover } : require('../../assets/icon.png')} style={styles.cover} />
             </LinearGradient>
             <Text style={styles.title}>{playlist.title}</Text>
             <Text style={styles.count}>{playlistSongs.length} parça</Text>
@@ -192,7 +194,7 @@ const PlaylistDetailScreen = ({ navigation, route }) => {
                     onPress={() => handleAdd(item)}
                     disabled={addingId !== null}
                   >
-                    <Image source={{ uri: item.cover }} style={styles.availableCover} />
+                    <Image source={item.cover ? { uri: item.cover } : require('../../assets/icon.png')} style={styles.availableCover} />
                     <View style={styles.availableInfo}>
                       <Text style={styles.availableTitle} numberOfLines={1}>{item.title}</Text>
                       <Text style={styles.availableArtist} numberOfLines={1}>{item.artist}</Text>
@@ -218,7 +220,7 @@ const PlaylistDetailScreen = ({ navigation, route }) => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (Colors) => StyleSheet.create({
   container: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 12 },
   iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

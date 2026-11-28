@@ -1,61 +1,50 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback } from 'react';
 import { StatusBar, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import * as SplashScreen from 'expo-splash-screen';
-import { Audio } from 'expo-av';
 import { AuthProvider } from './src/context/AuthContext';
 import { MusicProvider } from './src/context/MusicContext';
 import { AdsProvider } from './src/context/AdsContext';
+import { SettingsProvider, useTheme } from './src/context/SettingsContext';
 import AppNavigator from './src/navigation/AppNavigator';
-import { Colors } from './src/theme/colors';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
-export default function App() {
-  const [appReady, setAppReady] = useState(false);
+const ThemedApp = () => {
+  const { Colors, theme, isHydrated } = useTheme();
+  const styles = React.useMemo(() => createStyles(Colors), [Colors]);
 
-  useEffect(() => {
-    async function prepare() {
-      try {
-        await Audio.setAudioModeAsync({
-          allowsRecordingIOS: false,
-          staysActiveInBackground: true,
-          playsInSilentModeIOS: true,
-          shouldDuckAndroid: true,
-          playThroughEarpieceAndroid: false,
-        });
-      } catch (error) {
-        console.warn('Ses modu ayarlanamadı:', error);
-      } finally {
-        setAppReady(true);
-      }
-    }
-    prepare();
-  }, []);
-
-  const onLayoutRootView = useCallback(async () => {
-    if (appReady) await SplashScreen.hideAsync();
-  }, [appReady]);
-
-  if (!appReady) return null;
+  const onLayoutRootView = useCallback(() => {
+    if (isHydrated) {SplashScreen.hideAsync().catch(() => {});}
+  }, [isHydrated]);
 
   return (
     <SafeAreaProvider onLayout={onLayoutRootView}>
-      <StatusBar barStyle="light-content" backgroundColor={Colors.background} />
-      <AdsProvider>
-        <AuthProvider>
-          <MusicProvider>
-            <View style={styles.container}>
-              <AppNavigator />
-            </View>
-          </MusicProvider>
-        </AuthProvider>
-      </AdsProvider>
+      <StatusBar barStyle={theme.isDark ? 'light-content' : 'dark-content'} backgroundColor={Colors.background} />
+      {isHydrated && (
+        <AdsProvider>
+          <AuthProvider>
+            <MusicProvider>
+              <View style={styles.container}>
+                <AppNavigator />
+              </View>
+            </MusicProvider>
+          </AuthProvider>
+        </AdsProvider>
+      )}
     </SafeAreaProvider>
+  );
+};
+
+export default function App() {
+  return (
+    <SettingsProvider>
+      <ThemedApp />
+    </SettingsProvider>
   );
 }
 
-const styles = StyleSheet.create({
+const createStyles = (Colors) => StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: Colors.background,

@@ -1,11 +1,13 @@
 import React from 'react';
 import { Alert, View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors } from '../theme/colors';
+import { useTheme } from '../context/SettingsContext';
 import { useMusic } from '../context/MusicContext';
 import Animated, { FadeInUp } from 'react-native-reanimated';
 
 const SongListItem = ({ song, index, showIndex = true, onOptionsPress, queue = null }) => {
+  const { Colors } = useTheme();
+  const styles = React.useMemo(() => createStyles(Colors), [Colors]);
   const {
     currentSong,
     isPlaying,
@@ -72,7 +74,7 @@ const SongListItem = ({ song, index, showIndex = true, onOptionsPress, queue = n
           </View>
         )}
 
-        <Image source={{ uri: song.cover }} style={styles.cover} />
+        <Image source={song.cover ? { uri: song.cover } : require('../../assets/icon.png')} style={styles.cover} />
 
         <View style={styles.info}>
           <Text
@@ -117,7 +119,7 @@ const SongListItem = ({ song, index, showIndex = true, onOptionsPress, queue = n
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (Colors) => StyleSheet.create({
   container: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -125,7 +127,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   activeContainer: {
-    backgroundColor: 'rgba(139, 92, 246, 0.1)',
+    backgroundColor: Colors.surfaceHighlight,
   },
   indexContainer: {
     width: 30,

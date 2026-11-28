@@ -9,8 +9,10 @@ import React, {
 import { Alert } from 'react-native';
 import { Audio } from 'expo-av';
 import * as FileSystem from 'expo-file-system';
+import * as Network from 'expo-network';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getQueueThroughCurrent, insertSongNext } from '../utils/queue';
+import { useSettings } from './SettingsContext';
 
 const MusicContext = createContext({});
 
@@ -70,6 +72,7 @@ const persist = async (key, value) => {
 };
 
 export const MusicProvider = ({ children }) => {
+  const { settings } = useSettings();
   const [songs] = useState(DEMO_SONGS);
   const [albums] = useState(DEMO_ALBUMS);
   const [playlists, setPlaylists] = useState([]);
@@ -87,6 +90,7 @@ export const MusicProvider = ({ children }) => {
   const [recentSongs, setRecentSongs] = useState([]);
   const [localSongs, setLocalSongs] = useState([]);
   const [sleepTimerEnd, setSleepTimerEnd] = useState(null);
+  const [downloadProgress, setDownloadProgress] = useState({});
   const [isHydrated, setIsHydrated] = useState(false);
 
   const soundRef = useRef(null);
@@ -105,6 +109,10 @@ export const MusicProvider = ({ children }) => {
   const playNextRef = useRef(null);
   const sleepTimerRef = useRef(null);
   const positionRef = useRef(0);
+  const settingsRef = useRef(settings);
+  const downloadTasksRef = useRef(new Map());
+
+  useEffect(() => { settingsRef.current = settings; }, [settings]);
 
   const updateQueue = useCallback((nextQueue, nextIndex) => {
     queueRef.current = nextQueue;
@@ -128,7 +136,7 @@ export const MusicProvider = ({ children }) => {
           AsyncStorage.getItem(STORAGE_KEYS.playlists),
           AsyncStorage.getItem(STORAGE_KEYS.preferences),
         ]);
-        if (!active) return;
+        if (!active) {return;}
 
         const likedList = parseArray(liked);
         const recentList = parseArray(recent);
@@ -155,7 +163,7 @@ export const MusicProvider = ({ children }) => {
       } catch (error) {
         console.error('Müzik verileri yüklenemedi:', error);
       } finally {
-        if (active) setIsHydrated(true);
+        if (active) {setIsHydrated(true);}
       }
     };
     hydrate();
@@ -174,7 +182,7 @@ export const MusicProvider = ({ children }) => {
   }, []);
 
   const handlePlaybackStatus = useCallback((status, requestId) => {
-    if (requestId !== playRequestRef.current) return;
+    if (requestId !== playRequestRef.current) {return;}
     if (!status.isLoaded) {
       if (status.error) {
         setIsPlaying(false);
@@ -200,10 +208,33 @@ export const MusicProvider = ({ children }) => {
     }
   }, []);
 
+  const ensureNetworkAllowed = useCallback(async (isDownload = false) => {
+    const network = await Network.getNetworkStateAsync();
+    if (network.isInternetReachable === false) {
+      throw new Error('İnternet bağlantısı bulunamadı. Bağlantını kontrol edip tekrar dene.');
+    }
+    const isCellular = network.type === Network.NetworkStateType.CELLULAR;
+    if (isDownload && isCellular && settingsRef.current.wifiOnlyDownloads) {
+      throw new Error('Yalnızca Wi-Fi ile indirme açık. Wi-Fi’ya bağlan veya Ayarlar’dan bu tercihi değiştir.');
+    }
+    if (!isDownload && isCellular && !settingsRef.current.streamOnCellular) {
+      throw new Error('Hücresel veriyle oynatma kapalı. Wi-Fi’ya bağlan veya Ayarlar’dan bu tercihi değiştir.');
+    }
+  }, []);
+
   const playSong = useCallback(async (song, songQueue = null) => {
     if (!song?.url) {
       Alert.alert('Parça çalınamadı', 'Geçerli bir ses dosyası bulunamadı.');
       return false;
+    }
+
+    if (/^https?:\/\//i.test(song.url)) {
+      try {
+        await ensureNetworkAllowed(false);
+      } catch (error) {
+        Alert.alert('Çevrimiçi oynatma kullanılamıyor', error.message || 'Ağ bağlantısı doğrulanamadı.');
+        return false;
+      }
     }
 
     const requestId = ++playRequestRef.current;
@@ -211,7 +242,7 @@ export const MusicProvider = ({ children }) => {
     try {
       const previousSound = soundRef.current;
       soundRef.current = null;
-      if (previousSound) await previousSound.unloadAsync();
+      if (previousSound) {await previousSound.unloadAsync();}
 
       const requestedQueue = songQueue?.length ? songQueue : allSongsRef.current;
       const nextQueue = requestedQueue.some((item) => item.id === song.id)
@@ -255,11 +286,16 @@ export const MusicProvider = ({ children }) => {
       }
       return false;
     }
-  }, [addToRecent, handlePlaybackStatus, updateQueue]);
+  }, [addToRecent, ensureNetworkAllowed, handlePlaybackStatus, updateQueue]);
 
   const playNext = useCallback(async (automatic = false) => {
+    if (automatic && !settingsRef.current.autoplay) {
+      setIsPlaying(false);
+      setIsBuffering(false);
+      return false;
+    }
     const activeQueue = queueRef.current.length ? queueRef.current : allSongsRef.current;
-    if (!activeQueue.length) return false;
+    if (!activeQueue.length) {return false;}
 
     let nextIndex;
     if (shuffleModeRef.current && activeQueue.length > 1) {
@@ -289,7 +325,7 @@ export const MusicProvider = ({ children }) => {
       return true;
     }
     const activeQueue = queueRef.current.length ? queueRef.current : allSongsRef.current;
-    if (!activeQueue.length) return false;
+    if (!activeQueue.length) {return false;}
     const previousIndex = queueIndexRef.current <= 0 ? activeQueue.length - 1 : queueIndexRef.current - 1;
     return playSong(activeQueue[previousIndex], activeQueue);
   }, [playSong]);
@@ -297,9 +333,9 @@ export const MusicProvider = ({ children }) => {
   const togglePlay = useCallback(async () => {
     try {
       if (!soundRef.current) {
-        if (currentSongRef.current) return await playSong(currentSongRef.current, queueRef.current);
-        if (queueRef.current.length) return await playSong(queueRef.current[0], queueRef.current);
-        if (allSongsRef.current.length) return await playSong(allSongsRef.current[0]);
+        if (currentSongRef.current) {return await playSong(currentSongRef.current, queueRef.current);}
+        if (queueRef.current.length) {return await playSong(queueRef.current[0], queueRef.current);}
+        if (allSongsRef.current.length) {return await playSong(allSongsRef.current[0]);}
         return false;
       }
       if (isPlaying) {
@@ -318,7 +354,7 @@ export const MusicProvider = ({ children }) => {
   }, [isPlaying, playSong]);
 
   const seekTo = useCallback(async (seconds) => {
-    if (!soundRef.current) return;
+    if (!soundRef.current) {return;}
     const safePosition = Math.max(0, Number(seconds) || 0);
     await soundRef.current.setPositionAsync(safePosition * 1000);
     positionRef.current = safePosition;
@@ -326,7 +362,7 @@ export const MusicProvider = ({ children }) => {
   }, []);
 
   const replayCurrent = useCallback(async () => {
-    if (!soundRef.current) return;
+    if (!soundRef.current) {return;}
     await soundRef.current.replayAsync();
   }, []);
 
@@ -377,14 +413,14 @@ export const MusicProvider = ({ children }) => {
   }, []);
 
   const changePlaybackRate = useCallback(async (rate) => {
-    if (!PLAYBACK_RATES.includes(rate)) return false;
+    if (!PLAYBACK_RATES.includes(rate)) {return false;}
     const previousRate = playbackRateRef.current;
-    if (rate === previousRate) return true;
+    if (rate === previousRate) {return true;}
 
     playbackRateRef.current = rate;
     setPlaybackRate(rate);
     try {
-      if (soundRef.current) await soundRef.current.setRateAsync(rate, true);
+      if (soundRef.current) {await soundRef.current.setRateAsync(rate, true);}
       await persist(STORAGE_KEYS.preferences, {
         shuffleMode: shuffleModeRef.current,
         repeatMode: repeatModeRef.current,
@@ -395,7 +431,7 @@ export const MusicProvider = ({ children }) => {
       console.error('Oynatma hızı değiştirilemedi:', error);
       playbackRateRef.current = previousRate;
       setPlaybackRate(previousRate);
-      if (soundRef.current) await soundRef.current.setRateAsync(previousRate, true).catch(() => {});
+      if (soundRef.current) {await soundRef.current.setRateAsync(previousRate, true).catch(() => {});}
       Alert.alert('Hız değiştirilemedi', 'Oynatma hızı ayarı uygulanamadı veya cihaza kaydedilemedi. Tekrar deneyin.');
       return false;
     }
@@ -409,7 +445,7 @@ export const MusicProvider = ({ children }) => {
 
   const createPlaylist = useCallback(async (title) => {
     const cleanTitle = title.trim();
-    if (!cleanTitle) throw new Error('Çalma listesi adı boş olamaz.');
+    if (!cleanTitle) {throw new Error('Çalma listesi adı boş olamaz.');}
     const playlist = {
       id: `playlist-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       title: cleanTitle,
@@ -423,7 +459,7 @@ export const MusicProvider = ({ children }) => {
 
   const renamePlaylist = useCallback(async (playlistId, title) => {
     const cleanTitle = title.trim();
-    if (!cleanTitle) throw new Error('Çalma listesi adı boş olamaz.');
+    if (!cleanTitle) {throw new Error('Çalma listesi adı boş olamaz.');}
     const next = playlistsRef.current.map((playlist) => (
       playlist.id === playlistId ? { ...playlist, title: cleanTitle } : playlist
     ));
@@ -436,8 +472,8 @@ export const MusicProvider = ({ children }) => {
 
   const addSongToPlaylist = useCallback(async (playlistId, song) => {
     const target = playlistsRef.current.find((playlist) => playlist.id === playlistId);
-    if (!target) throw new Error('Çalma listesi bulunamadı.');
-    if (target.songs.some((item) => item.id === song.id)) return false;
+    if (!target) {throw new Error('Çalma listesi bulunamadı.');}
+    if (target.songs.some((item) => item.id === song.id)) {return false;}
     const next = playlistsRef.current.map((playlist) => (
       playlist.id === playlistId
         ? { ...playlist, songs: [...playlist.songs, song], cover: playlist.songs.length ? playlist.cover : song.cover }
@@ -462,26 +498,26 @@ export const MusicProvider = ({ children }) => {
   }, [playSong]);
 
   const addToQueue = useCallback((song) => {
-    if (!song || queueRef.current.some((item) => item.id === song.id)) return false;
+    if (!song || queueRef.current.some((item) => item.id === song.id)) {return false;}
     const nextQueue = [...queueRef.current, song];
     updateQueue(nextQueue, queueIndexRef.current);
     return true;
   }, [updateQueue]);
 
   const playNextInQueue = useCallback((song) => {
-    if (!song || currentSongRef.current?.id === song.id) return false;
+    if (!song || currentSongRef.current?.id === song.id) {return false;}
     const hasActiveSongWithoutQueue = !queueRef.current.length && currentSongRef.current;
     const activeQueue = hasActiveSongWithoutQueue ? [currentSongRef.current] : queueRef.current;
     const activeIndex = hasActiveSongWithoutQueue ? 0 : queueIndexRef.current;
     const result = insertSongNext(activeQueue, activeIndex, song);
-    if (!result.added) return false;
+    if (!result.added) {return false;}
     updateQueue(result.queue, result.index);
     return true;
   }, [updateQueue]);
 
   const clearUpcomingQueue = useCallback(() => {
     const nextQueue = getQueueThroughCurrent(queueRef.current, queueIndexRef.current);
-    if (nextQueue.length === queueRef.current.length) return false;
+    if (nextQueue.length === queueRef.current.length) {return false;}
     updateQueue(nextQueue, nextQueue.length ? queueIndexRef.current : -1);
     return true;
   }, [updateQueue]);
@@ -489,7 +525,7 @@ export const MusicProvider = ({ children }) => {
   const removeFromQueue = useCallback(async (songId) => {
     const activeQueue = queueRef.current;
     const removedIndex = activeQueue.findIndex((song) => song.id === songId);
-    if (removedIndex < 0) return false;
+    if (removedIndex < 0) {return false;}
     const nextQueue = activeQueue.filter((song) => song.id !== songId);
 
     if (currentSongRef.current?.id === songId) {
@@ -544,9 +580,90 @@ export const MusicProvider = ({ children }) => {
     return imported;
   }, [songs]);
 
+  const downloadSong = useCallback(async (song) => {
+    const sourceUrl = song?.url;
+    if (!sourceUrl || !/^https?:\/\//i.test(sourceUrl)) {
+      throw new Error('İndirilecek geçerli bir internet ses bağlantısı bulunamadı.');
+    }
+    if (localSongsRef.current.some((item) => item.sourceUrl === sourceUrl)) {
+      throw new Error('Bu içerik zaten indirilenler kitaplığında bulunuyor.');
+    }
+    if (downloadTasksRef.current.has(song.id)) {
+      throw new Error('Bu içerik şu anda indiriliyor.');
+    }
+
+    await ensureNetworkAllowed(true);
+    const directory = `${FileSystem.documentDirectory}music/`;
+    await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
+    const extensionMatch = sourceUrl.split(/[?#]/)[0].match(/\.([a-zA-Z0-9]+)$/);
+    const extension = extensionMatch ? extensionMatch[1].toLowerCase().replace(/[^a-z0-9]/g, '') : 'm4a';
+    const safeId = String(song.id).replace(/[^a-zA-Z0-9_-]/g, '_');
+    const destination = `${directory}${Date.now()}-${safeId}.${extension || 'm4a'}`;
+
+    setDownloadProgress((current) => ({ ...current, [song.id]: 0 }));
+    const task = FileSystem.createDownloadResumable(
+      sourceUrl,
+      destination,
+      {},
+      ({ totalBytesWritten, totalBytesExpectedToWrite }) => {
+        const progress = totalBytesExpectedToWrite > 0
+          ? Math.min(1, totalBytesWritten / totalBytesExpectedToWrite)
+          : 0;
+        setDownloadProgress((current) => ({ ...current, [song.id]: progress }));
+      },
+    );
+    downloadTasksRef.current.set(song.id, task);
+
+    try {
+      const result = await task.downloadAsync();
+      if (!result?.uri || (result.status && result.status >= 400)) {
+        throw new Error(`Ses dosyası indirilemedi${result?.status ? ` (${result.status})` : ''}.`);
+      }
+      const fileInfo = await FileSystem.getInfoAsync(result.uri);
+      if (!fileInfo.exists || fileInfo.size === 0) {throw new Error('İndirilen ses dosyası boş veya erişilemez.');}
+
+      const downloaded = {
+        ...song,
+        id: `download-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        url: result.uri,
+        sourceUrl,
+        isLocal: true,
+        isOnline: false,
+        isDownload: true,
+        downloadedAt: new Date().toISOString(),
+        size: fileInfo.size || 0,
+      };
+      const nextLocal = [...localSongsRef.current, downloaded];
+      await persist(STORAGE_KEYS.local, nextLocal);
+      localSongsRef.current = nextLocal;
+      allSongsRef.current = [...songs, ...nextLocal];
+      setLocalSongs(nextLocal);
+      return downloaded;
+    } catch (error) {
+      await FileSystem.deleteAsync(destination, { idempotent: true }).catch(() => {});
+      if (error?.message?.toLowerCase().includes('cancel')) {throw new Error('İndirme iptal edildi.');}
+      throw error;
+    } finally {
+      downloadTasksRef.current.delete(song.id);
+      setDownloadProgress((current) => {
+        const next = { ...current };
+        delete next[song.id];
+        return next;
+      });
+    }
+  }, [ensureNetworkAllowed, songs]);
+
+  const cancelDownload = useCallback(async (songId) => {
+    const task = downloadTasksRef.current.get(songId);
+    if (!task) {return false;}
+    await task.cancelAsync();
+    downloadTasksRef.current.delete(songId);
+    return true;
+  }, []);
+
   const removeLocalSong = useCallback(async (songId) => {
     const target = localSongsRef.current.find((song) => song.id === songId);
-    if (!target) return;
+    if (!target) {return;}
     const nextLocal = localSongsRef.current.filter((song) => song.id !== songId);
     await persist(STORAGE_KEYS.local, nextLocal);
     localSongsRef.current = nextLocal;
@@ -585,8 +702,16 @@ export const MusicProvider = ({ children }) => {
     }
   }, [savePlaylists, songs, updateQueue]);
 
+  const clearDownloadedSongs = useCallback(async () => {
+    const downloadedIds = localSongsRef.current.filter((song) => song.isDownload).map((song) => song.id);
+    for (const songId of downloadedIds) {
+      await removeLocalSong(songId);
+    }
+    return downloadedIds.length;
+  }, [removeLocalSong]);
+
   const setSleepTimer = useCallback((minutes) => {
-    if (sleepTimerRef.current) clearTimeout(sleepTimerRef.current);
+    if (sleepTimerRef.current) {clearTimeout(sleepTimerRef.current);}
     sleepTimerRef.current = null;
     if (!minutes) {
       setSleepTimerEnd(null);
@@ -604,7 +729,8 @@ export const MusicProvider = ({ children }) => {
 
   useEffect(() => () => {
     ++playRequestRef.current;
-    if (sleepTimerRef.current) clearTimeout(sleepTimerRef.current);
+    if (sleepTimerRef.current) {clearTimeout(sleepTimerRef.current);}
+    downloadTasksRef.current.forEach((task) => task.cancelAsync().catch(() => {}));
     soundRef.current?.unloadAsync();
   }, []);
 
@@ -618,7 +744,7 @@ export const MusicProvider = ({ children }) => {
   ), [songs, localSongs]);
 
   const searchSongs = useCallback((query) => {
-    if (!query.trim()) return [];
+    if (!query.trim()) {return [];}
     const normalizedQuery = query.toLocaleLowerCase('tr-TR');
     return [...songs, ...localSongs].filter((song) => (
       [song.title, song.artist, song.album, song.genre]
@@ -653,6 +779,7 @@ export const MusicProvider = ({ children }) => {
     recentSongs,
     localSongs,
     sleepTimerEnd,
+    downloadProgress,
     playSong,
     togglePlay,
     playNext,
@@ -681,6 +808,9 @@ export const MusicProvider = ({ children }) => {
     removeFromQueue,
     importLocalSongs,
     removeLocalSong,
+    downloadSong,
+    cancelDownload,
+    clearDownloadedSongs,
     setSleepTimer,
   };
 

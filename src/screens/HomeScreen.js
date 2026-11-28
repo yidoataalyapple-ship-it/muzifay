@@ -9,7 +9,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors, Gradients } from '../theme/colors';
+import { useTheme } from '../context/SettingsContext';
 import { useMusic } from '../context/MusicContext';
 import SongListItem from '../components/SongListItem';
 import AlbumCard from '../components/AlbumCard';
@@ -17,6 +17,8 @@ import GradientBackground from '../components/GradientBackground';
 import Animated, { FadeInUp, FadeIn } from 'react-native-reanimated';
 
 const HomeScreen = ({ navigation }) => {
+  const { Colors, Gradients } = useTheme();
+  const styles = React.useMemo(() => createStyles(Colors), [Colors]);
   const { songs, albums, currentSong, playSong, getLikedSongsList, recentSongs } = useMusic();
 
   const recentSongsList = recentSongs.length ? recentSongs.slice(0, 6) : songs.slice(0, 6);
@@ -25,8 +27,8 @@ const HomeScreen = ({ navigation }) => {
 
   const greeting = () => {
     const hour = new Date().getHours();
-    if (hour < 12) return 'Gunaydin';
-    if (hour < 18) return 'Iyi gunler';
+    if (hour < 12) {return 'Gunaydin';}
+    if (hour < 18) {return 'Iyi gunler';}
     return 'Iyi aksamlar';
   };
 
@@ -50,7 +52,7 @@ const HomeScreen = ({ navigation }) => {
           </View>
           <TouchableOpacity
             style={styles.settingsButton}
-            onPress={() => navigation.navigate('Profile')}
+            onPress={() => navigation.navigate('Settings')}
           >
             <Ionicons name="settings-outline" size={24} color={Colors.textPrimary} />
           </TouchableOpacity>
@@ -74,9 +76,9 @@ const HomeScreen = ({ navigation }) => {
                   activeOpacity={0.7}
                 >
                   <View style={styles.quickItemContent}>
-                    <Ionicons 
-                      name={currentSong?.id === song.id ? "volume-medium" : "musical-note"} 
-                      size={14} 
+                    <Ionicons
+                      name={currentSong?.id === song.id ? 'volume-medium' : 'musical-note'}
+                      size={14}
                       color={currentSong?.id === song.id ? Colors.primary : Colors.textSecondary}
                       style={styles.quickIcon}
                     />
@@ -198,7 +200,7 @@ const HomeScreen = ({ navigation }) => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (Colors) => StyleSheet.create({
   container: {
     flex: 1,
   },
@@ -242,7 +244,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   quickItemActive: {
-    backgroundColor: 'rgba(139, 92, 246, 0.15)',
+    backgroundColor: Colors.surfaceHighlight,
   },
   quickItemContent: {
     paddingVertical: 12,

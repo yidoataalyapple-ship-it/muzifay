@@ -9,7 +9,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
-import { Colors, Gradients } from '../theme/colors';
+import { useTheme } from '../context/SettingsContext';
 import { useMusic } from '../context/MusicContext';
 import GradientBackground from '../components/GradientBackground';
 import SongListItem from '../components/SongListItem';
@@ -17,6 +17,8 @@ import Animated, { FadeInUp, FadeIn } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 
 const LikedSongsScreen = () => {
+  const { Colors, Gradients } = useTheme();
+  const styles = React.useMemo(() => createStyles(Colors), [Colors]);
   const navigation = useNavigation();
   const { getLikedSongsList, playSong } = useMusic();
   const likedSongsList = getLikedSongsList();
@@ -122,7 +124,7 @@ const LikedSongsScreen = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (Colors) => StyleSheet.create({
   container: {
     flex: 1,
   },

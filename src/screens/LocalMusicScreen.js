@@ -13,14 +13,21 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import * as DocumentPicker from 'expo-document-picker';
 import Animated, { FadeIn, FadeInUp } from 'react-native-reanimated';
-import { Colors, Gradients } from '../theme/colors';
+import { useTheme } from '../context/SettingsContext';
 import { useMusic } from '../context/MusicContext';
 import GradientBackground from '../components/GradientBackground';
 import SongListItem from '../components/SongListItem';
 
 const LocalMusicScreen = () => {
+  const { Colors, Gradients } = useTheme();
+  const styles = React.useMemo(() => createStyles(Colors), [Colors]);
   const { localSongs, playSong, importLocalSongs, removeLocalSong } = useMusic();
   const [loading, setLoading] = useState(false);
+  const [filter, setFilter] = useState('all');
+  const visibleSongs = localSongs.filter((song) => (
+    filter === 'all' || (filter === 'downloaded' ? song.isDownload : !song.isDownload)
+  ));
+  const downloadedCount = localSongs.filter((song) => song.isDownload).length;
 
   const pickAudio = useCallback(async () => {
     try {
@@ -30,7 +37,7 @@ const LocalMusicScreen = () => {
         copyToCacheDirectory: true,
         multiple: true,
       });
-      if (result.canceled || !result.assets?.length) return;
+      if (result.canceled || !result.assets?.length) {return;}
 
       const imported = await importLocalSongs(result.assets);
       if (imported.length) {
@@ -63,8 +70,8 @@ const LocalMusicScreen = () => {
     <GradientBackground colors={Gradients.dark}>
       <SafeAreaView style={styles.container} edges={['top']}>
         <View style={styles.header}>
-          <Text style={styles.title}>Cihazdan Çal</Text>
-          <Text style={styles.subtitle}>{localSongs.length} yerel parça · Kalıcı kitaplık</Text>
+          <Text style={styles.title}>Müziklerim</Text>
+          <Text style={styles.subtitle}>{localSongs.length} çevrimdışı parça · {downloadedCount} internet indirmesi</Text>
         </View>
 
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
@@ -87,27 +94,41 @@ const LocalMusicScreen = () => {
             </TouchableOpacity>
           </Animated.View>
 
-          {localSongs.length === 0 ? (
+          {localSongs.length > 0 && (
+            <View style={styles.filters}>
+              {[
+                { id: 'all', label: `Tümü ${localSongs.length}` },
+                { id: 'downloaded', label: `İndirilen ${downloadedCount}` },
+                { id: 'imported', label: `Cihazdan ${localSongs.length - downloadedCount}` },
+              ].map((item) => (
+                <TouchableOpacity key={item.id} style={[styles.filterButton, filter === item.id && styles.filterButtonActive]} onPress={() => setFilter(item.id)}>
+                  <Text style={[styles.filterText, filter === item.id && styles.filterTextActive]}>{item.label}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          )}
+
+          {visibleSongs.length === 0 ? (
             <Animated.View entering={FadeIn.delay(160)} style={styles.emptyContainer}>
-              <Ionicons name="folder-open-outline" size={64} color={Colors.textMuted} />
-              <Text style={styles.emptyTitle}>Yerel kitaplığın boş</Text>
-              <Text style={styles.emptyText}>Seçtiğin dosyalar uygulamanın kalıcı alanına kopyalanır; önbellek temizlendiğinde listeden kaybolmaz.</Text>
+              <Ionicons name={filter === 'downloaded' ? 'download-outline' : 'folder-open-outline'} size={64} color={Colors.textMuted} />
+              <Text style={styles.emptyTitle}>{filter === 'downloaded' ? 'Henüz internet indirmesi yok' : filter === 'imported' ? 'Cihazdan eklenen parça yok' : 'Çevrimdışı kitaplığın boş'}</Text>
+              <Text style={styles.emptyText}>{filter === 'downloaded' ? 'Keşfet ekranından iTunes önizlemelerini veya izinli doğrudan ses bağlantılarını indirebilirsin.' : 'Cihazından seçtiğin ses dosyaları uygulamanın kalıcı alanına kopyalanır ve internet olmadan çalınır.'}</Text>
             </Animated.View>
           ) : (
             <Animated.View entering={FadeInUp.delay(140)}>
               <View style={styles.sectionHeader}>
-                <Text style={styles.sectionTitle}>Yerel Parçaların</Text>
-                <TouchableOpacity style={styles.playAllButton} onPress={() => playSong(localSongs[0], localSongs)}>
+                <Text style={styles.sectionTitle}>{filter === 'all' ? 'Çevrimdışı Parçaların' : filter === 'downloaded' ? 'İnternetten İndirilenler' : 'Cihazdan Eklenenler'}</Text>
+                <TouchableOpacity style={styles.playAllButton} onPress={() => playSong(visibleSongs[0], visibleSongs)}>
                   <Ionicons name="play" size={18} color={Colors.primaryLight} />
                   <Text style={styles.playAllText}>Tümünü çal</Text>
                 </TouchableOpacity>
               </View>
-              {localSongs.map((song, index) => (
+              {visibleSongs.map((song, index) => (
                 <SongListItem
                   key={song.id}
                   song={song}
                   index={index + 1}
-                  queue={localSongs}
+                  queue={visibleSongs}
                   onOptionsPress={handleRemoveSong}
                 />
               ))}
@@ -120,7 +141,7 @@ const LocalMusicScreen = () => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (Colors) => StyleSheet.create({
   container: { flex: 1 },
   header: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 18 },
   title: { color: Colors.textPrimary, fontSize: 28, fontWeight: 'bold' },
@@ -131,6 +152,11 @@ const styles = StyleSheet.create({
   addButtonGradient: { minHeight: 126, paddingVertical: 22, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' },
   addButtonText: { color: '#FFFFFF', fontSize: 18, fontWeight: 'bold', marginTop: 8 },
   addButtonSubtext: { color: '#FFFFFF', opacity: 0.85, fontSize: 13, marginTop: 4 },
+  filters: { flexDirection: 'row', gap: 8, paddingHorizontal: 20, marginBottom: 18 },
+  filterButton: { flex: 1, minHeight: 40, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.surface, borderWidth: 1, borderColor: Colors.divider, paddingHorizontal: 4 },
+  filterButtonActive: { backgroundColor: Colors.surfaceHighlight, borderColor: Colors.primary },
+  filterText: { color: Colors.textSecondary, fontSize: 11, fontWeight: '600' },
+  filterTextActive: { color: Colors.primaryLight },
   emptyContainer: { alignItems: 'center', justifyContent: 'center', paddingTop: 48, paddingHorizontal: 40 },
   emptyTitle: { color: Colors.textPrimary, fontSize: 20, fontWeight: 'bold', marginTop: 16 },
   emptyText: { color: Colors.textSecondary, fontSize: 14, textAlign: 'center', marginTop: 8, lineHeight: 21 },

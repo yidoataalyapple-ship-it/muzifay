@@ -1,10 +1,12 @@
 import React from 'react';
 import { ActivityIndicator, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Colors } from '../theme/colors';
+import { useTheme } from '../context/SettingsContext';
 import { useMusic } from '../context/MusicContext';
 
 const PlayerControls = ({ size = 'normal' }) => {
+  const { Colors } = useTheme();
+  const styles = React.useMemo(() => createStyles(Colors), [Colors]);
   const {
     isPlaying,
     isBuffering,
@@ -60,7 +62,7 @@ const PlayerControls = ({ size = 'normal' }) => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (Colors) => StyleSheet.create({
   container: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 },
   largeContainer: { gap: 18 },
   button: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center' },

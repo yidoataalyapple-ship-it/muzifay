@@ -14,11 +14,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { FadeInUp } from 'react-native-reanimated';
-import { Colors, Gradients } from '../theme/colors';
+import { useTheme } from '../context/SettingsContext';
 import { useMusic } from '../context/MusicContext';
 import GradientBackground from '../components/GradientBackground';
 
 const LibraryScreen = ({ navigation }) => {
+  const { Colors, Gradients } = useTheme();
+  const styles = React.useMemo(() => createStyles(Colors), [Colors]);
   const {
     playlists,
     getLikedSongsList,
@@ -57,7 +59,7 @@ const LibraryScreen = ({ navigation }) => {
       title: 'Tüm Parçalar',
       description: `${songs.length + localSongs.length} parça`,
       icon: 'musical-note',
-      gradient: ['#8B5CF6', '#A78BFA'],
+      gradient: Gradients.main,
       onPress: () => navigation.navigate('Home'),
     },
   ];
@@ -174,7 +176,7 @@ const LibraryScreen = ({ navigation }) => {
                     activeOpacity={0.8}
                     onPress={() => navigation.navigate('PlaylistDetail', { playlistId: playlist.id })}
                   >
-                    <Image source={{ uri: playlist.cover }} style={styles.playlistCover} />
+                    <Image source={playlist.cover ? { uri: playlist.cover } : require('../../assets/icon.png')} style={styles.playlistCover} />
                     <View style={styles.playlistInfo}>
                       <Text style={styles.playlistTitle} numberOfLines={1}>{playlist.title}</Text>
                       <Text style={styles.playlistDescription}>{playlist.songs.length} parça</Text>
@@ -229,7 +231,7 @@ const LibraryScreen = ({ navigation }) => {
   );
 };
 
-const styles = StyleSheet.create({
+const createStyles = (Colors) => StyleSheet.create({
   container: { flex: 1 },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 12, paddingBottom: 18 },
   title: { color: Colors.textPrimary, fontSize: 28, fontWeight: 'bold' },
