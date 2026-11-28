@@ -1,42 +1,44 @@
 # Build Status
 
-## Son Durum (2026-07-11)
-✅ **AdMob Reklam Entegrasyonu AKTIF**
+## Son Durum (2026-11-29)
 
-## Yapilan Islemler
-- ✅ react-native-google-mobile-ads ^13.6.0 eklendi
-- ✅ expo-build-properties ~0.11.0 eklendi
-- ✅ useAds.js gercek AdMob koduna cevrildi (Interstitial + Rewarded)
-- ✅ AdBanner.js gercek AdMob BannerAd koduna cevrildi
-- ✅ AppNavigator.js AdMob entegrasyonu aktif (acilis reklami + banner)
-- ✅ app.json react-native-google-mobile-ads yapilandirmasi eklendi
-- ✅ Android AD_ID izni eklendi
+✅ **Müzifay 1.3.0 Android preview APK derlemesi başarıyla tamamlandı.**
 
-## Reklam Birimleri
-| Tur | Birim ID | Durum |
-|-----|----------|-------|
-| Interstitial (Uygulama Acilisi) | ca-app-pub-4492429510539065/5179858800 | ✅ Aktif |
-| Rewarded (Odullu) | ca-app-pub-4492429510539065/18990893 | ✅ Aktif |
-| Banner | ca-app-pub-4492429510539065/5179858800 | ⚠️ Interstitial ID kullaniliyor |
+- **EAS Build ID:** `06342ea8-63bf-4a2a-9cc2-cc4656114fe2`
+- **Kaynak commit:** `326c9464212cbd40617cbcd006ffe7a835efc9ab`
+- **Android sürümü:** `1.3.0 (8)`
+- **Expo SDK:** 50
+- **Paket adı:** `com.muzifay.app`
+- **APK boyutu:** yaklaşık 73 MB
+- **APK SHA-256:** `9c56f2cd0745c1d07f5a635e75e463ebe7cde01b701948d912159d40c8b56823`
+- **APK:** [EAS artifact indirme bağlantısı](https://expo.dev/artifacts/eas/yUJOlwpX9ygaGMOusf3vK6D8nllF7uNF5EbDqwA7HMI.apk)
 
-## Cozulen Sorunlar
-1. **iOS static frameworks BUILD kiriyordu** → Kaldirildi, Expo varsayilanlari kullaniliyor
-2. **react-native-google-ads bloğu yanlis yerdeydi** → expo bloğunun DISINA alindi
-3. **AppNavigator.js import hatasi** → useAds hook'u dogru sekilde entegre edildi
+APK indirilerek ZIP/dosya bütünlüğü kontrol edildi; bozuk dosya bulunmadı.
 
-## Build Talimati
+## Doğrulamalar
+
+- ✅ ESLint: 0 hata, 0 uyarı
+- ✅ Birim testleri: 13/13 başarılı
+- ✅ Expo Doctor: 16/16 kontrol başarılı
+- ✅ Expo public config: `Muzifay 1.3.0`, SDK 50 ve `com.muzifay.app` doğrulandı
+- ✅ Android Hermes üretim paketi başarıyla oluşturuldu
+- ✅ EAS Gradle release derlemesi başarıyla tamamlandı
+- ✅ Canlı iTunes araması ve oynatılabilir önizleme yanıtları doğrulandı
+
+## 1.3.0 ile Eklenenler
+
+- Altı koyu ve iki açık olmak üzere sekiz kalıcı tema
+- Tüm ekranlarda anlık tema geçişi ve temaya uygun navigasyon/durum çubuğu
+- iTunes üzerinde şarkı/sanatçı arama ve 30 saniyelik önizleme çalma/indirme
+- İzinli doğrudan MP3, M4A, AAC, WAV, OGG ve FLAC bağlantılarını indirme
+- İndirme ilerlemesi, iptal, çevrimdışı kitaplık, kaynak filtreleri ve depolama yönetimi
+- Otomatik devam, arka plan oynatma, Android ses kısma, hücresel veri ve Wi-Fi tercihleri
+- İndirilenleri temizleme ve ayarları varsayılana döndürme
+
+## Yeniden Derleme
+
 ```bash
-# Android Build
-eas build --platform android --profile production
-
-# iOS Build
-eas build --platform ios --profile production
-
-# Her ikisi
-eas build --platform all --profile production
+npx eas-cli build --platform android --profile preview --non-interactive
 ```
 
-## Notlar
-- Banner reklam icin ayri bir birim ID olusturulmasi onerilir
-- Expo Go'da reklamlar calismaz, development build gerekir
-- Test ID'ler otomatik olarak __DEV__ modunda kullanilir
+`preview` profili APK üretir ve `credentials.json` üzerinden yerel Android imzalama yapılandırmasını kullanır. Uzak sürüm kodu EAS tarafından otomatik artırılır.
