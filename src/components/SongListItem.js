@@ -5,12 +5,12 @@ import { Colors } from '../theme/colors';
 import { useMusic } from '../context/MusicContext';
 import Animated, { FadeInUp } from 'react-native-reanimated';
 
-const SongListItem = ({ song, index, showIndex = true, onOptionsPress }) => {
+const SongListItem = ({ song, index, showIndex = true, onOptionsPress, queue = null }) => {
   const { currentSong, isPlaying, playSong, isLiked, toggleLike } = useMusic();
   const isCurrentSong = currentSong?.id === song.id;
 
   const handlePress = () => {
-    playSong(song);
+    playSong(song, queue);
   };
 
   return (

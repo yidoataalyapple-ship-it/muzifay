@@ -1,429 +1,561 @@
-import React, { createContext, useState, useContext, useEffect, useRef } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
+import { Alert } from 'react-native';
 import { Audio } from 'expo-av';
+import * as FileSystem from 'expo-file-system';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const MusicContext = createContext({});
 
-// Demo muzik verileri
+const STORAGE_KEYS = {
+  liked: 'likedSongs',
+  recent: 'recentSongs',
+  local: 'localSongs',
+  playlists: 'userPlaylists',
+  preferences: 'playbackPreferences',
+};
+
 const DEMO_SONGS = [
-  {
-    id: '1',
-    title: 'Gece Modu',
-    artist: 'Mert Demir',
-    album: 'Istanbul Geceleri',
-    duration: 184,
-    cover: 'https://picsum.photos/400/400?random=1',
-    url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3',
-    genre: 'Pop',
-    year: '2024',
-  },
-  {
-    id: '2',
-    title: 'Yolculuk',
-    artist: 'Zeynep Aksu',
-    album: 'Yolculuk Albümü',
-    duration: 226,
-    cover: 'https://picsum.photos/400/400?random=2',
-    url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3',
-    genre: 'Rock',
-    year: '2024',
-  },
-  {
-    id: '3',
-    title: 'Ruya',
-    artist: 'Can Yilmaz',
-    album: 'Ruyalar',
-    duration: 195,
-    cover: 'https://picsum.photos/400/400?random=3',
-    url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3',
-    genre: 'Electronic',
-    year: '2023',
-  },
-  {
-    id: '4',
-    title: 'Deniz Kenari',
-    artist: 'Elif Gunay',
-    album: 'Yaz Sarkilari',
-    duration: 210,
-    cover: 'https://picsum.photos/400/400?random=4',
-    url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-4.mp3',
-    genre: 'Pop',
-    year: '2024',
-  },
-  {
-    id: '5',
-    title: 'Firtina',
-    artist: 'Kaya Erdem',
-    album: 'Dogann Sesi',
-    duration: 245,
-    cover: 'https://picsum.photos/400/400?random=5',
-    url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-8.mp3',
-    genre: 'Rock',
-    year: '2023',
-  },
-  {
-    id: '6',
-    title: 'Sehir Isiklari',
-    artist: 'Mert Demir',
-    album: 'Istanbul Geceleri',
-    duration: 198,
-    cover: 'https://picsum.photos/400/400?random=6',
-    url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-15.mp3',
-    genre: 'Electronic',
-    year: '2024',
-  },
-  {
-    id: '7',
-    title: 'Gunes Dogusu',
-    artist: 'Ayse Kaya',
-    album: 'Sabahlar',
-    duration: 175,
-    cover: 'https://picsum.photos/400/400?random=7',
-    url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-10.mp3',
-    genre: 'Jazz',
-    year: '2024',
-  },
-  {
-    id: '8',
-    title: 'Kardelen',
-    artist: 'Burak Yilmaz',
-    album: 'Kis Sarkilari',
-    duration: 230,
-    cover: 'https://picsum.photos/400/400?random=8',
-    url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-12.mp3',
-    genre: 'Classical',
-    year: '2023',
-  },
+  { id: '1', title: 'Gece Modu', artist: 'Mert Demir', album: 'İstanbul Geceleri', duration: 184, cover: 'https://picsum.photos/400/400?random=1', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3', genre: 'Pop', year: '2024' },
+  { id: '2', title: 'Yolculuk', artist: 'Zeynep Aksu', album: 'Yolculuk Albümü', duration: 226, cover: 'https://picsum.photos/400/400?random=2', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3', genre: 'Rock', year: '2024' },
+  { id: '3', title: 'Rüya', artist: 'Can Yılmaz', album: 'Rüyalar', duration: 195, cover: 'https://picsum.photos/400/400?random=3', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3', genre: 'Electronic', year: '2023' },
+  { id: '4', title: 'Deniz Kenarı', artist: 'Elif Günay', album: 'Yaz Şarkıları', duration: 210, cover: 'https://picsum.photos/400/400?random=4', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-4.mp3', genre: 'Pop', year: '2024' },
+  { id: '5', title: 'Fırtına', artist: 'Kaya Erdem', album: 'Doğanın Sesi', duration: 245, cover: 'https://picsum.photos/400/400?random=5', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-8.mp3', genre: 'Rock', year: '2023' },
+  { id: '6', title: 'Şehir Işıkları', artist: 'Mert Demir', album: 'İstanbul Geceleri', duration: 198, cover: 'https://picsum.photos/400/400?random=6', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-15.mp3', genre: 'Electronic', year: '2024' },
+  { id: '7', title: 'Güneş Doğuşu', artist: 'Ayşe Kaya', album: 'Sabahlar', duration: 175, cover: 'https://picsum.photos/400/400?random=7', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-10.mp3', genre: 'Jazz', year: '2024' },
+  { id: '8', title: 'Kardelen', artist: 'Burak Yılmaz', album: 'Kış Şarkıları', duration: 230, cover: 'https://picsum.photos/400/400?random=8', url: 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-12.mp3', genre: 'Classical', year: '2023' },
 ];
 
 const DEMO_ALBUMS = [
-  {
-    id: '1',
-    title: 'Istanbul Geceleri',
-    artist: 'Mert Demir',
-    cover: 'https://picsum.photos/400/400?random=10',
-    year: '2024',
-    songs: ['1', '6'],
-  },
-  {
-    id: '2',
-    title: 'Yolculuk Albümü',
-    artist: 'Zeynep Aksu',
-    cover: 'https://picsum.photos/400/400?random=11',
-    year: '2024',
-    songs: ['2'],
-  },
-  {
-    id: '3',
-    title: 'Ruyalar',
-    artist: 'Can Yilmaz',
-    cover: 'https://picsum.photos/400/400?random=12',
-    year: '2023',
-    songs: ['3'],
-  },
-  {
-    id: '4',
-    title: 'Yaz Sarkilari',
-    artist: 'Elif Gunay',
-    cover: 'https://picsum.photos/400/400?random=13',
-    year: '2024',
-    songs: ['4'],
-  },
+  { id: '1', title: 'İstanbul Geceleri', artist: 'Mert Demir', cover: 'https://picsum.photos/400/400?random=10', year: '2024', songs: ['1', '6'] },
+  { id: '2', title: 'Yolculuk Albümü', artist: 'Zeynep Aksu', cover: 'https://picsum.photos/400/400?random=11', year: '2024', songs: ['2'] },
+  { id: '3', title: 'Rüyalar', artist: 'Can Yılmaz', cover: 'https://picsum.photos/400/400?random=12', year: '2023', songs: ['3'] },
+  { id: '4', title: 'Yaz Şarkıları', artist: 'Elif Günay', cover: 'https://picsum.photos/400/400?random=13', year: '2024', songs: ['4'] },
 ];
 
-const DEMO_PLAYLISTS = [
-  {
-    id: 'liked',
-    title: 'Begenilen Sarkilar',
-    description: 'En sevdigin sarkilar',
-    cover: 'https://picsum.photos/400/400?random=20',
-    songs: [],
-    isLikedSongs: true,
-  },
-  {
-    id: 'recent',
-    title: 'Son Calinanlar',
-    description: 'Yakin zamanda calinan sarkilar',
-    cover: 'https://picsum.photos/400/400?random=21',
-    songs: [],
-  },
-];
+const parseArray = (value) => {
+  try {
+    const parsed = JSON.parse(value || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+};
+
+const persist = async (key, value) => {
+  try {
+    await AsyncStorage.setItem(key, JSON.stringify(value));
+  } catch (error) {
+    console.error(`${key} kaydedilemedi:`, error);
+    throw new Error('Değişiklik cihaza kaydedilemedi. Tekrar deneyin.');
+  }
+};
 
 export const MusicProvider = ({ children }) => {
   const [songs] = useState(DEMO_SONGS);
   const [albums] = useState(DEMO_ALBUMS);
-  const [playlists, setPlaylists] = useState(DEMO_PLAYLISTS);
+  const [playlists, setPlaylists] = useState([]);
   const [currentSong, setCurrentSong] = useState(null);
   const [isPlaying, setIsPlaying] = useState(false);
-  const [sound, setSound] = useState(null);
+  const [isBuffering, setIsBuffering] = useState(false);
   const [position, setPosition] = useState(0);
   const [duration, setDuration] = useState(0);
   const [likedSongs, setLikedSongs] = useState([]);
   const [queue, setQueue] = useState([]);
-  const [queueIndex, setQueueIndex] = useState(0);
+  const [queueIndex, setQueueIndex] = useState(-1);
   const [shuffleMode, setShuffleMode] = useState(false);
-  const [repeatMode, setRepeatMode] = useState('none'); // none, one, all
+  const [repeatMode, setRepeatMode] = useState('none');
   const [recentSongs, setRecentSongs] = useState([]);
   const [localSongs, setLocalSongs] = useState([]);
+  const [sleepTimerEnd, setSleepTimerEnd] = useState(null);
+  const [isHydrated, setIsHydrated] = useState(false);
 
-  // Begenilen sarkilari yukle
-  useEffect(() => {
-    loadLikedSongs();
-    loadRecentSongs();
-    loadLocalSongs();
+  const soundRef = useRef(null);
+  const currentSongRef = useRef(null);
+  const queueRef = useRef([]);
+  const queueIndexRef = useRef(-1);
+  const repeatModeRef = useRef('none');
+  const shuffleModeRef = useRef(false);
+  const recentSongsRef = useRef([]);
+  const localSongsRef = useRef([]);
+  const playlistsRef = useRef([]);
+  const likedSongsRef = useRef([]);
+  const allSongsRef = useRef(DEMO_SONGS);
+  const playRequestRef = useRef(0);
+  const playNextRef = useRef(null);
+  const sleepTimerRef = useRef(null);
+  const positionRef = useRef(0);
+
+  const updateQueue = useCallback((nextQueue, nextIndex) => {
+    queueRef.current = nextQueue;
+    queueIndexRef.current = nextIndex;
+    setQueue(nextQueue);
+    setQueueIndex(nextIndex);
   }, []);
 
-  const loadLikedSongs = async () => {
-    try {
-      const saved = await AsyncStorage.getItem('likedSongs');
-      if (saved) {
-        setLikedSongs(JSON.parse(saved));
+  useEffect(() => {
+    allSongsRef.current = [...songs, ...localSongs];
+  }, [songs, localSongs]);
+
+  useEffect(() => {
+    let active = true;
+    const hydrate = async () => {
+      try {
+        const [liked, recent, local, savedPlaylists, preferences] = await Promise.all([
+          AsyncStorage.getItem(STORAGE_KEYS.liked),
+          AsyncStorage.getItem(STORAGE_KEYS.recent),
+          AsyncStorage.getItem(STORAGE_KEYS.local),
+          AsyncStorage.getItem(STORAGE_KEYS.playlists),
+          AsyncStorage.getItem(STORAGE_KEYS.preferences),
+        ]);
+        if (!active) return;
+
+        const likedList = parseArray(liked);
+        const recentList = parseArray(recent);
+        const localList = parseArray(local);
+        const playlistList = parseArray(savedPlaylists);
+        const prefs = preferences ? JSON.parse(preferences) : {};
+
+        likedSongsRef.current = likedList;
+        recentSongsRef.current = recentList;
+        localSongsRef.current = localList;
+        playlistsRef.current = playlistList;
+        allSongsRef.current = [...DEMO_SONGS, ...localList];
+        repeatModeRef.current = ['none', 'all', 'one'].includes(prefs.repeatMode) ? prefs.repeatMode : 'none';
+        shuffleModeRef.current = Boolean(prefs.shuffleMode);
+
+        setLikedSongs(likedList);
+        setRecentSongs(recentList);
+        setLocalSongs(localList);
+        setPlaylists(playlistList);
+        setRepeatMode(repeatModeRef.current);
+        setShuffleMode(shuffleModeRef.current);
+      } catch (error) {
+        console.error('Müzik verileri yüklenemedi:', error);
+      } finally {
+        if (active) setIsHydrated(true);
       }
-    } catch (error) {
-      console.error('Begenilen sarkilar yuklenemedi:', error);
-    }
-  };
+    };
+    hydrate();
+    return () => { active = false; };
+  }, []);
 
-  const saveLikedSongs = async (newLikedSongs) => {
+  const addToRecent = useCallback(async (song) => {
+    const nextRecent = [song, ...recentSongsRef.current.filter((item) => item.id !== song.id)].slice(0, 30);
+    recentSongsRef.current = nextRecent;
+    setRecentSongs(nextRecent);
     try {
-      await AsyncStorage.setItem('likedSongs', JSON.stringify(newLikedSongs));
-    } catch (error) {
-      console.error('Begenilen sarkilar kaydedilemedi:', error);
+      await persist(STORAGE_KEYS.recent, nextRecent);
+    } catch {
+      // Oynatma, geçmiş kaydı başarısız olsa bile devam eder.
     }
-  };
+  }, []);
 
-  const toggleLike = async (songId) => {
-    const newLikedSongs = likedSongs.includes(songId)
-      ? likedSongs.filter(id => id !== songId)
-      : [...likedSongs, songId];
-    
-    setLikedSongs(newLikedSongs);
-    await saveLikedSongs(newLikedSongs);
-  };
-
-  const isLiked = (songId) => likedSongs.includes(songId);
-
-  const getLikedSongsList = () => {
-    return songs.filter(song => likedSongs.includes(song.id));
-  };
-
-  const loadRecentSongs = async () => {
-    try {
-      const saved = await AsyncStorage.getItem('recentSongs');
-      if (saved) {
-        setRecentSongs(JSON.parse(saved));
+  const handlePlaybackStatus = useCallback((status, requestId) => {
+    if (requestId !== playRequestRef.current) return;
+    if (!status.isLoaded) {
+      if (status.error) {
+        setIsPlaying(false);
+        setIsBuffering(false);
+        Alert.alert('Parça açılamadı', 'Ses dosyasına erişilemiyor. Bağlantınızı veya dosyayı kontrol edin.');
       }
-    } catch (error) {
-      console.error('Son calinanlar yuklenemedi:', error);
+      return;
     }
-  };
 
-  const addToRecent = async (song) => {
-    try {
-      const newRecent = [song, ...recentSongs.filter(s => s.id !== song.id)].slice(0, 20);
-      setRecentSongs(newRecent);
-      await AsyncStorage.setItem('recentSongs', JSON.stringify(newRecent));
-    } catch (error) {
-      console.error('Son calinanlara eklenemedi:', error);
-    }
-  };
+    const nextPosition = (status.positionMillis || 0) / 1000;
+    positionRef.current = nextPosition;
+    setPosition(nextPosition);
+    setDuration((status.durationMillis || 0) / 1000);
+    setIsPlaying(Boolean(status.isPlaying));
+    setIsBuffering(Boolean(status.isBuffering));
 
-  // Yerel sarkilari yukle
-  const loadLocalSongs = async () => {
-    try {
-      const saved = await AsyncStorage.getItem('localSongs');
-      if (saved) {
-        setLocalSongs(JSON.parse(saved));
+    if (status.didJustFinish) {
+      if (repeatModeRef.current === 'one') {
+        soundRef.current?.replayAsync().catch(() => setIsPlaying(false));
+      } else {
+        playNextRef.current?.(true);
       }
-    } catch (error) {
-      console.error('Yerel sarkilar yuklenemedi:', error);
     }
-  };
+  }, []);
 
-  const saveLocalSongs = async (songsList) => {
-    try {
-      await AsyncStorage.setItem('localSongs', JSON.stringify(songsList));
-      setLocalSongs(songsList);
-    } catch (error) {
-      console.error('Yerel sarkilar kaydedilemedi:', error);
+  const playSong = useCallback(async (song, songQueue = null) => {
+    if (!song?.url) {
+      Alert.alert('Parça çalınamadı', 'Geçerli bir ses dosyası bulunamadı.');
+      return false;
     }
-  };
 
-  const addLocalSong = async (song) => {
-    const newLocalSongs = [...localSongs, song];
-    await saveLocalSongs(newLocalSongs);
-  };
-
-  const removeLocalSong = async (songId) => {
-    const newLocalSongs = localSongs.filter(s => s.id !== songId);
-    await saveLocalSongs(newLocalSongs);
-  };
-
-  const playSong = async (song, songQueue = null) => {
+    const requestId = ++playRequestRef.current;
+    setIsBuffering(true);
     try {
-      // Mevcut sesi durdur
-      if (sound) {
-        await sound.unloadAsync();
-      }
+      const previousSound = soundRef.current;
+      soundRef.current = null;
+      if (previousSound) await previousSound.unloadAsync();
+
+      const requestedQueue = songQueue?.length ? songQueue : allSongsRef.current;
+      const nextQueue = requestedQueue.some((item) => item.id === song.id)
+        ? requestedQueue
+        : [song, ...requestedQueue];
+      const nextIndex = nextQueue.findIndex((item) => item.id === song.id);
+      updateQueue(nextQueue, nextIndex);
 
       const { sound: newSound } = await Audio.Sound.createAsync(
         { uri: song.url },
-        { shouldPlay: true, progressUpdateIntervalMillis: 1000 },
-        onPlaybackStatusUpdate
+        { shouldPlay: true, progressUpdateIntervalMillis: 500 },
+        (status) => handlePlaybackStatus(status, requestId),
       );
 
-      setSound(newSound);
+      if (requestId !== playRequestRef.current) {
+        await newSound.unloadAsync();
+        return false;
+      }
+
+      soundRef.current = newSound;
+      currentSongRef.current = song;
+      positionRef.current = 0;
       setCurrentSong(song);
-      setIsPlaying(true);
       setPosition(0);
-
-      // Son calinanlara ekle
-      await addToRecent(song);
-
-      if (songQueue) {
-        setQueue(songQueue);
-        const index = songQueue.findIndex(s => s.id === song.id);
-        setQueueIndex(index >= 0 ? index : 0);
-      } else {
-        const allSongs = [...songs, ...localSongs];
-        setQueue(allSongs);
-        const index = allSongs.findIndex(s => s.id === song.id);
-        setQueueIndex(index >= 0 ? index : 0);
-      }
-    } catch (error) {
-      console.error('Sarki calma hatasi:', error);
-    }
-  };
-
-  const onPlaybackStatusUpdate = (status) => {
-    if (status.isLoaded) {
-      setPosition(status.positionMillis / 1000);
-      setDuration(status.durationMillis / 1000);
-
-      if (status.didJustFinish) {
-        handleSongFinish();
-      }
-    }
-  };
-
-  const handleSongFinish = () => {
-    if (repeatMode === 'one') {
-      replayCurrent();
-    } else {
-      playNext();
-    }
-  };
-
-  const togglePlay = async () => {
-    if (!sound) return;
-
-    if (isPlaying) {
-      await sound.pauseAsync();
-      setIsPlaying(false);
-    } else {
-      await sound.playAsync();
+      setDuration(song.duration || 0);
       setIsPlaying(true);
+      setIsBuffering(false);
+      addToRecent(song);
+      return true;
+    } catch (error) {
+      if (requestId === playRequestRef.current) {
+        console.error('Şarkı çalma hatası:', error);
+        setIsPlaying(false);
+        setIsBuffering(false);
+        Alert.alert('Parça çalınamadı', 'Ses kaynağına ulaşılamadı. İnternet bağlantınızı veya yerel dosyayı kontrol edin.');
+      }
+      return false;
     }
-  };
+  }, [addToRecent, handlePlaybackStatus, updateQueue]);
 
-  const playNext = async () => {
-    const allSongs = [...songs, ...localSongs];
-    if (queue.length === 0 && allSongs.length === 0) return;
-
-    const effectiveQueue = queue.length > 0 ? queue : allSongs;
+  const playNext = useCallback(async (automatic = false) => {
+    const activeQueue = queueRef.current.length ? queueRef.current : allSongsRef.current;
+    if (!activeQueue.length) return false;
 
     let nextIndex;
-    if (shuffleMode) {
-      nextIndex = Math.floor(Math.random() * effectiveQueue.length);
+    if (shuffleModeRef.current && activeQueue.length > 1) {
+      do {
+        nextIndex = Math.floor(Math.random() * activeQueue.length);
+      } while (nextIndex === queueIndexRef.current);
     } else {
-      nextIndex = queueIndex + 1;
-      if (nextIndex >= effectiveQueue.length) {
-        if (repeatMode === 'all') {
+      nextIndex = queueIndexRef.current + 1;
+      if (nextIndex >= activeQueue.length) {
+        if (repeatModeRef.current === 'all' || !automatic) {
           nextIndex = 0;
         } else {
           setIsPlaying(false);
-          return;
+          setIsBuffering(false);
+          return false;
         }
       }
     }
+    return playSong(activeQueue[nextIndex], activeQueue);
+  }, [playSong]);
 
-    const nextSong = effectiveQueue[nextIndex];
-    await playSong(nextSong, effectiveQueue);
-  };
+  useEffect(() => { playNextRef.current = playNext; }, [playNext]);
 
-  const playPrevious = async () => {
-    const allSongs = [...songs, ...localSongs];
-    if (queue.length === 0 && allSongs.length === 0) return;
+  const playPrevious = useCallback(async () => {
+    if (positionRef.current > 3 && soundRef.current) {
+      await soundRef.current.setPositionAsync(0);
+      return true;
+    }
+    const activeQueue = queueRef.current.length ? queueRef.current : allSongsRef.current;
+    if (!activeQueue.length) return false;
+    const previousIndex = queueIndexRef.current <= 0 ? activeQueue.length - 1 : queueIndexRef.current - 1;
+    return playSong(activeQueue[previousIndex], activeQueue);
+  }, [playSong]);
 
-    const effectiveQueue = queue.length > 0 ? queue : allSongs;
+  const togglePlay = useCallback(async () => {
+    try {
+      if (!soundRef.current) {
+        if (currentSongRef.current) return await playSong(currentSongRef.current, queueRef.current);
+        if (allSongsRef.current.length) return await playSong(allSongsRef.current[0]);
+        return false;
+      }
+      if (isPlaying) {
+        await soundRef.current.pauseAsync();
+        setIsPlaying(false);
+      } else {
+        await soundRef.current.playAsync();
+        setIsPlaying(true);
+      }
+      return true;
+    } catch (error) {
+      console.error('Oynatma durumu değiştirilemedi:', error);
+      Alert.alert('Oynatma hatası', 'İşlem tamamlanamadı. Parçayı yeniden seçmeyi deneyin.');
+      return false;
+    }
+  }, [isPlaying, playSong]);
 
-    let prevIndex = queueIndex - 1;
-    if (prevIndex < 0) {
-      prevIndex = effectiveQueue.length - 1;
+  const seekTo = useCallback(async (seconds) => {
+    if (!soundRef.current) return;
+    const safePosition = Math.max(0, Number(seconds) || 0);
+    await soundRef.current.setPositionAsync(safePosition * 1000);
+    positionRef.current = safePosition;
+    setPosition(safePosition);
+  }, []);
+
+  const replayCurrent = useCallback(async () => {
+    if (!soundRef.current) return;
+    await soundRef.current.replayAsync();
+  }, []);
+
+  const toggleLike = useCallback(async (songId) => {
+    const nextLiked = likedSongsRef.current.includes(songId)
+      ? likedSongsRef.current.filter((id) => id !== songId)
+      : [...likedSongsRef.current, songId];
+    likedSongsRef.current = nextLiked;
+    setLikedSongs(nextLiked);
+    try {
+      await persist(STORAGE_KEYS.liked, nextLiked);
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
+
+  const isLiked = useCallback((songId) => likedSongs.includes(songId), [likedSongs]);
+  const getLikedSongsList = useCallback(() => (
+    [...songs, ...localSongs].filter((song) => likedSongs.includes(song.id))
+  ), [songs, localSongs, likedSongs]);
+
+  const toggleShuffle = useCallback(() => {
+    const next = !shuffleModeRef.current;
+    shuffleModeRef.current = next;
+    setShuffleMode(next);
+    persist(STORAGE_KEYS.preferences, { shuffleMode: next, repeatMode: repeatModeRef.current }).catch(() => {});
+  }, []);
+
+  const toggleRepeat = useCallback(() => {
+    const modes = ['none', 'all', 'one'];
+    const next = modes[(modes.indexOf(repeatModeRef.current) + 1) % modes.length];
+    repeatModeRef.current = next;
+    setRepeatMode(next);
+    persist(STORAGE_KEYS.preferences, { shuffleMode: shuffleModeRef.current, repeatMode: next }).catch(() => {});
+  }, []);
+
+  const savePlaylists = useCallback(async (nextPlaylists) => {
+    await persist(STORAGE_KEYS.playlists, nextPlaylists);
+    playlistsRef.current = nextPlaylists;
+    setPlaylists(nextPlaylists);
+  }, []);
+
+  const createPlaylist = useCallback(async (title) => {
+    const cleanTitle = title.trim();
+    if (!cleanTitle) throw new Error('Çalma listesi adı boş olamaz.');
+    const playlist = {
+      id: `playlist-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      title: cleanTitle,
+      songs: [],
+      createdAt: new Date().toISOString(),
+      cover: 'https://picsum.photos/400/400?random=30',
+    };
+    await savePlaylists([...playlistsRef.current, playlist]);
+    return playlist;
+  }, [savePlaylists]);
+
+  const renamePlaylist = useCallback(async (playlistId, title) => {
+    const cleanTitle = title.trim();
+    if (!cleanTitle) throw new Error('Çalma listesi adı boş olamaz.');
+    const next = playlistsRef.current.map((playlist) => (
+      playlist.id === playlistId ? { ...playlist, title: cleanTitle } : playlist
+    ));
+    await savePlaylists(next);
+  }, [savePlaylists]);
+
+  const deletePlaylist = useCallback(async (playlistId) => {
+    await savePlaylists(playlistsRef.current.filter((playlist) => playlist.id !== playlistId));
+  }, [savePlaylists]);
+
+  const addSongToPlaylist = useCallback(async (playlistId, song) => {
+    const target = playlistsRef.current.find((playlist) => playlist.id === playlistId);
+    if (!target) throw new Error('Çalma listesi bulunamadı.');
+    if (target.songs.some((item) => item.id === song.id)) return false;
+    const next = playlistsRef.current.map((playlist) => (
+      playlist.id === playlistId
+        ? { ...playlist, songs: [...playlist.songs, song], cover: playlist.songs.length ? playlist.cover : song.cover }
+        : playlist
+    ));
+    await savePlaylists(next);
+    return true;
+  }, [savePlaylists]);
+
+  const removeSongFromPlaylist = useCallback(async (playlistId, songId) => {
+    const next = playlistsRef.current.map((playlist) => (
+      playlist.id === playlistId
+        ? { ...playlist, songs: playlist.songs.filter((song) => song.id !== songId) }
+        : playlist
+    ));
+    await savePlaylists(next);
+  }, [savePlaylists]);
+
+  const playQueueIndex = useCallback((index) => {
+    const song = queueRef.current[index];
+    return song ? playSong(song, queueRef.current) : Promise.resolve(false);
+  }, [playSong]);
+
+  const addToQueue = useCallback((song) => {
+    if (!song || queueRef.current.some((item) => item.id === song.id)) return false;
+    const nextQueue = [...queueRef.current, song];
+    updateQueue(nextQueue, queueIndexRef.current);
+    return true;
+  }, [updateQueue]);
+
+  const removeFromQueue = useCallback(async (songId) => {
+    const activeQueue = queueRef.current;
+    const removedIndex = activeQueue.findIndex((song) => song.id === songId);
+    if (removedIndex < 0) return false;
+    const nextQueue = activeQueue.filter((song) => song.id !== songId);
+
+    if (currentSongRef.current?.id === songId) {
+      if (!nextQueue.length) {
+        ++playRequestRef.current;
+        await soundRef.current?.unloadAsync();
+        soundRef.current = null;
+        currentSongRef.current = null;
+        setCurrentSong(null);
+        setIsPlaying(false);
+        updateQueue([], -1);
+        return true;
+      }
+      const nextSong = nextQueue[Math.min(removedIndex, nextQueue.length - 1)];
+      return playSong(nextSong, nextQueue);
     }
 
-    const prevSong = effectiveQueue[prevIndex];
-    await playSong(prevSong, effectiveQueue);
-  };
+    const nextIndex = removedIndex < queueIndexRef.current ? queueIndexRef.current - 1 : queueIndexRef.current;
+    updateQueue(nextQueue, nextIndex);
+    return true;
+  }, [playSong, updateQueue]);
 
-  const replayCurrent = async () => {
-    if (!sound) return;
-    await sound.setPositionAsync(0);
-    await sound.playAsync();
-  };
+  const importLocalSongs = useCallback(async (assets) => {
+    const imported = [];
+    const directory = `${FileSystem.documentDirectory}music/`;
+    await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
 
-  const seekTo = async (seconds) => {
-    if (!sound) return;
-    await sound.setPositionAsync(seconds * 1000);
-    setPosition(seconds);
-  };
+    for (let index = 0; index < assets.length; index += 1) {
+      const asset = assets[index];
+      const safeName = (asset.name || `sarki-${Date.now()}.mp3`).replace(/[^a-zA-Z0-9ğüşöçıİĞÜŞÖÇ._-]/g, '_');
+      const destination = `${directory}${Date.now()}-${index}-${safeName}`;
+      await FileSystem.copyAsync({ from: asset.uri, to: destination });
+      imported.push({
+        id: `local-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 7)}`,
+        title: (asset.name || 'Bilinmeyen Şarkı').replace(/\.[^/.]+$/, ''),
+        artist: 'Yerel Dosya',
+        album: 'Cihazdan',
+        duration: 0,
+        cover: 'https://picsum.photos/400/400?random=99',
+        url: destination,
+        genre: 'Yerel',
+        isLocal: true,
+        size: asset.size || 0,
+      });
+    }
 
-  const toggleShuffle = () => {
-    setShuffleMode(!shuffleMode);
-  };
+    const nextLocal = [...localSongsRef.current, ...imported];
+    await persist(STORAGE_KEYS.local, nextLocal);
+    localSongsRef.current = nextLocal;
+    allSongsRef.current = [...songs, ...nextLocal];
+    setLocalSongs(nextLocal);
+    return imported;
+  }, [songs]);
 
-  const toggleRepeat = () => {
-    const modes = ['none', 'all', 'one'];
-    const currentIndex = modes.indexOf(repeatMode);
-    setRepeatMode(modes[(currentIndex + 1) % modes.length]);
-  };
+  const removeLocalSong = useCallback(async (songId) => {
+    const target = localSongsRef.current.find((song) => song.id === songId);
+    if (!target) return;
+    const nextLocal = localSongsRef.current.filter((song) => song.id !== songId);
+    await persist(STORAGE_KEYS.local, nextLocal);
+    localSongsRef.current = nextLocal;
+    allSongsRef.current = [...songs, ...nextLocal];
+    setLocalSongs(nextLocal);
 
-  const formatTime = (seconds) => {
-    const mins = Math.floor(seconds / 60);
-    const secs = Math.floor(seconds % 60);
-    return `${mins}:${secs.toString().padStart(2, '0')}`;
-  };
+    const nextLiked = likedSongsRef.current.filter((id) => id !== songId);
+    likedSongsRef.current = nextLiked;
+    setLikedSongs(nextLiked);
+    await persist(STORAGE_KEYS.liked, nextLiked);
+    const nextRecent = recentSongsRef.current.filter((song) => song.id !== songId);
+    recentSongsRef.current = nextRecent;
+    setRecentSongs(nextRecent);
+    await persist(STORAGE_KEYS.recent, nextRecent);
+    const nextPlaylists = playlistsRef.current.map((playlist) => ({
+      ...playlist,
+      songs: playlist.songs.filter((song) => song.id !== songId),
+    }));
+    await savePlaylists(nextPlaylists);
 
-  // Cleanup
-  useEffect(() => {
-    return () => {
-      if (sound) {
-        sound.unloadAsync();
-      }
-    };
-  }, [sound]);
+    if (currentSongRef.current?.id === songId) {
+      ++playRequestRef.current;
+      await soundRef.current?.unloadAsync();
+      soundRef.current = null;
+      currentSongRef.current = null;
+      setCurrentSong(null);
+      setIsPlaying(false);
+    }
+    const nextQueue = queueRef.current.filter((song) => song.id !== songId);
+    const nextQueueIndex = currentSongRef.current
+      ? nextQueue.findIndex((song) => song.id === currentSongRef.current.id)
+      : -1;
+    updateQueue(nextQueue, nextQueueIndex);
+    if (target.url.startsWith(FileSystem.documentDirectory)) {
+      await FileSystem.deleteAsync(target.url, { idempotent: true });
+    }
+  }, [savePlaylists, songs, updateQueue]);
 
-  const getSongsByAlbum = (albumId) => {
-    const album = albums.find(a => a.id === albumId);
-    if (!album) return [];
-    return songs.filter(song => album.songs.includes(song.id));
-  };
+  const setSleepTimer = useCallback((minutes) => {
+    if (sleepTimerRef.current) clearTimeout(sleepTimerRef.current);
+    sleepTimerRef.current = null;
+    if (!minutes) {
+      setSleepTimerEnd(null);
+      return;
+    }
+    const end = Date.now() + minutes * 60 * 1000;
+    setSleepTimerEnd(end);
+    sleepTimerRef.current = setTimeout(() => {
+      soundRef.current?.pauseAsync().catch(() => {});
+      setIsPlaying(false);
+      setSleepTimerEnd(null);
+      sleepTimerRef.current = null;
+    }, minutes * 60 * 1000);
+  }, []);
 
-  const getSongsByArtist = (artistName) => {
-    return songs.filter(song => song.artist === artistName);
-  };
+  useEffect(() => () => {
+    ++playRequestRef.current;
+    if (sleepTimerRef.current) clearTimeout(sleepTimerRef.current);
+    soundRef.current?.unloadAsync();
+  }, []);
 
-  const searchSongs = (query) => {
+  const getSongsByAlbum = useCallback((albumId) => {
+    const album = albums.find((item) => item.id === albumId);
+    return album ? songs.filter((song) => album.songs.includes(song.id)) : [];
+  }, [albums, songs]);
+
+  const getSongsByArtist = useCallback((artistName) => (
+    [...songs, ...localSongs].filter((song) => song.artist === artistName)
+  ), [songs, localSongs]);
+
+  const searchSongs = useCallback((query) => {
     if (!query.trim()) return [];
-    const lowerQuery = query.toLowerCase();
-    const allSongs = [...songs, ...localSongs];
-    return allSongs.filter(song =>
-      song.title.toLowerCase().includes(lowerQuery) ||
-      song.artist.toLowerCase().includes(lowerQuery) ||
-      (song.album && song.album.toLowerCase().includes(lowerQuery)) ||
-      (song.genre && song.genre.toLowerCase().includes(lowerQuery))
-    );
-  };
+    const normalizedQuery = query.toLocaleLowerCase('tr-TR');
+    return [...songs, ...localSongs].filter((song) => (
+      [song.title, song.artist, song.album, song.genre]
+        .filter(Boolean)
+        .some((value) => value.toLocaleLowerCase('tr-TR').includes(normalizedQuery))
+    ));
+  }, [songs, localSongs]);
+
+  const formatTime = useCallback((seconds) => {
+    const safeSeconds = Number.isFinite(seconds) ? Math.max(0, seconds) : 0;
+    const mins = Math.floor(safeSeconds / 60);
+    const secs = Math.floor(safeSeconds % 60);
+    return `${mins}:${secs.toString().padStart(2, '0')}`;
+  }, []);
 
   const value = {
     songs,
@@ -431,18 +563,23 @@ export const MusicProvider = ({ children }) => {
     playlists,
     currentSong,
     isPlaying,
+    isBuffering,
+    isHydrated,
     position,
     duration,
     likedSongs,
     shuffleMode,
     repeatMode,
     queue,
+    queueIndex,
     recentSongs,
     localSongs,
+    sleepTimerEnd,
     playSong,
     togglePlay,
     playNext,
     playPrevious,
+    replayCurrent,
     seekTo,
     toggleLike,
     isLiked,
@@ -453,8 +590,17 @@ export const MusicProvider = ({ children }) => {
     getSongsByAlbum,
     getSongsByArtist,
     searchSongs,
-    addLocalSong,
+    createPlaylist,
+    renamePlaylist,
+    deletePlaylist,
+    addSongToPlaylist,
+    removeSongFromPlaylist,
+    playQueueIndex,
+    addToQueue,
+    removeFromQueue,
+    importLocalSongs,
     removeLocalSong,
+    setSleepTimer,
   };
 
   return <MusicContext.Provider value={value}>{children}</MusicContext.Provider>;

@@ -15,6 +15,7 @@ import PlayerScreen from '../screens/PlayerScreen';
 import LocalMusicScreen from '../screens/LocalMusicScreen';
 import LikedSongsScreen from '../screens/LikedSongsScreen';
 import RecentSongsScreen from '../screens/RecentSongsScreen';
+import PlaylistDetailScreen from '../screens/PlaylistDetailScreen';
 
 // Komponentler
 import MiniPlayer from '../components/MiniPlayer';
@@ -165,6 +166,13 @@ const AppNavigator = () => {
         <Stack.Screen
           name="RecentSongs"
           component={RecentSongsScreen}
+          options={{
+            animationEnabled: true,
+          }}
+        />
+        <Stack.Screen
+          name="PlaylistDetail"
+          component={PlaylistDetailScreen}
           options={{
             animationEnabled: true,
           }}

@@ -1,200 +1,223 @@
 import React, { useState } from 'react';
 import {
-  View,
-  Text,
-  ScrollView,
-  TouchableOpacity,
+  Alert,
   Image,
-  StyleSheet,
-  TextInput,
   Modal,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
+import Animated, { FadeInUp } from 'react-native-reanimated';
 import { Colors, Gradients } from '../theme/colors';
 import { useMusic } from '../context/MusicContext';
 import GradientBackground from '../components/GradientBackground';
-import AdBanner from '../components/AdBanner';
-import Animated, { FadeInUp, FadeIn } from 'react-native-reanimated';
-import { LinearGradient } from 'expo-linear-gradient';
 
 const LibraryScreen = ({ navigation }) => {
-  const { playlists, getLikedSongsList, songs, recentSongs } = useMusic();
+  const {
+    playlists,
+    getLikedSongsList,
+    songs,
+    localSongs,
+    recentSongs,
+    createPlaylist,
+    renamePlaylist,
+    deletePlaylist,
+  } = useMusic();
   const likedSongsList = getLikedSongsList();
-  const [createModalVisible, setCreateModalVisible] = useState(false);
-  const [newPlaylistName, setNewPlaylistName] = useState('');
+  const [editorVisible, setEditorVisible] = useState(false);
+  const [editingPlaylist, setEditingPlaylist] = useState(null);
+  const [playlistName, setPlaylistName] = useState('');
+  const [saving, setSaving] = useState(false);
 
   const libraryItems = [
     {
       id: 'liked',
-      title: 'Begenilen Sarkilar',
-      description: `${likedSongsList.length} sarki`,
+      title: 'Beğenilen Şarkılar',
+      description: `${likedSongsList.length} parça`,
       icon: 'heart',
-      iconColor: '#EC4899',
       gradient: ['#EC4899', '#F43F5E'],
       onPress: () => navigation.navigate('LikedSongs'),
     },
     {
       id: 'recent',
-      title: 'Son Calinanlar',
-      description: `${recentSongs.length} sarki`,
+      title: 'Son Çalınanlar',
+      description: `${recentSongs.length} parça`,
       icon: 'time',
-      iconColor: '#3B82F6',
       gradient: ['#3B82F6', '#06B6D4'],
       onPress: () => navigation.navigate('RecentSongs'),
     },
     {
       id: 'songs',
-      title: 'Sarkilar',
-      description: `${songs.length} sarki`,
+      title: 'Tüm Parçalar',
+      description: `${songs.length + localSongs.length} parça`,
       icon: 'musical-note',
-      iconColor: '#8B5CF6',
       gradient: ['#8B5CF6', '#A78BFA'],
       onPress: () => navigation.navigate('Home'),
     },
   ];
 
-  const handleCreatePlaylist = () => {
-    if (newPlaylistName.trim()) {
-      setNewPlaylistName('');
-      setCreateModalVisible(false);
+  const openCreate = () => {
+    setEditingPlaylist(null);
+    setPlaylistName('');
+    setEditorVisible(true);
+  };
+
+  const openRename = (playlist) => {
+    setEditingPlaylist(playlist);
+    setPlaylistName(playlist.title);
+    setEditorVisible(true);
+  };
+
+  const closeEditor = () => {
+    setEditorVisible(false);
+    setEditingPlaylist(null);
+    setPlaylistName('');
+  };
+
+  const handleSave = async () => {
+    if (!playlistName.trim()) {
+      Alert.alert('Ad gerekli', 'Çalma listenize bir ad verin.');
+      return;
     }
+    setSaving(true);
+    try {
+      if (editingPlaylist) {
+        await renamePlaylist(editingPlaylist.id, playlistName);
+      } else {
+        await createPlaylist(playlistName);
+      }
+      closeEditor();
+    } catch (error) {
+      Alert.alert('Kaydedilemedi', error.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const confirmDelete = (playlist) => {
+    Alert.alert('Çalma listesini sil', `“${playlist.title}” kalıcı olarak silinsin mi? Parçalar cihazınızdan silinmez.`, [
+      { text: 'Vazgeç', style: 'cancel' },
+      {
+        text: 'Sil',
+        style: 'destructive',
+        onPress: () => deletePlaylist(playlist.id).catch((error) => Alert.alert('Silinemedi', error.message)),
+      },
+    ]);
+  };
+
+  const showPlaylistActions = (playlist) => {
+    Alert.alert(playlist.title, `${playlist.songs.length} parça`, [
+      { text: 'Yeniden adlandır', onPress: () => openRename(playlist) },
+      { text: 'Sil', style: 'destructive', onPress: () => confirmDelete(playlist) },
+      { text: 'Vazgeç', style: 'cancel' },
+    ]);
   };
 
   return (
     <GradientBackground colors={Gradients.dark}>
       <SafeAreaView style={styles.container} edges={['top']}>
-        {/* Ust Banner Reklam */}
-        <AdBanner />
-
-        {/* Header */}
         <View style={styles.header}>
-          <Text style={styles.title}>Kitapligin</Text>
-          <TouchableOpacity 
-            style={styles.addButton}
-            onPress={() => setCreateModalVisible(true)}
-          >
+          <View>
+            <Text style={styles.title}>Kitaplığın</Text>
+            <Text style={styles.subtitle}>Koleksiyonun bu cihazda saklanır</Text>
+          </View>
+          <TouchableOpacity style={styles.addButton} onPress={openCreate} accessibilityLabel="Çalma listesi oluştur">
             <Ionicons name="add" size={28} color={Colors.textPrimary} />
           </TouchableOpacity>
         </View>
 
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.scrollContent}
-        >
-          {/* Kitaplik Ogeleri */}
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
           <View style={styles.libraryList}>
             {libraryItems.map((item, index) => (
-              <Animated.View key={item.id} entering={FadeInUp.delay(index * 100)}>
-                <TouchableOpacity
-                  style={styles.libraryItem}
-                  onPress={item.onPress}
-                  activeOpacity={0.8}
-                >
-                  <LinearGradient
-                    colors={item.gradient}
-                    style={styles.libraryIcon}
-                  >
-                    <Ionicons
-                      name={item.icon}
-                      size={24}
-                      color="#FFFFFF"
-                    />
+              <Animated.View key={item.id} entering={FadeInUp.delay(index * 70)}>
+                <TouchableOpacity style={styles.libraryItem} onPress={item.onPress} activeOpacity={0.8}>
+                  <LinearGradient colors={item.gradient} style={styles.libraryIcon}>
+                    <Ionicons name={item.icon} size={24} color="#FFFFFF" />
                   </LinearGradient>
                   <View style={styles.libraryInfo}>
                     <Text style={styles.libraryTitle}>{item.title}</Text>
-                    <Text style={styles.libraryDescription}>
-                      {item.description}
-                    </Text>
+                    <Text style={styles.libraryDescription}>{item.description}</Text>
                   </View>
-                  <Ionicons
-                    name="chevron-forward"
-                    size={20}
-                    color={Colors.textSecondary}
-                  />
+                  <Ionicons name="chevron-forward" size={20} color={Colors.textSecondary} />
                 </TouchableOpacity>
               </Animated.View>
             ))}
           </View>
 
-          {/* Calma Listeleri */}
-          <Animated.View entering={FadeInUp.delay(300)} style={styles.section}>
-            <Text style={styles.sectionTitle}>Calma Listelerin</Text>
-            {playlists.map((playlist) => (
-              <TouchableOpacity
-                key={playlist.id}
-                style={styles.playlistItem}
-                activeOpacity={0.8}
-                onPress={() => {
-                  if (playlist.isLikedSongs) {
-                    navigation.navigate('LikedSongs');
-                  }
-                }}
-              >
-                <Image
-                  source={{ uri: playlist.cover }}
-                  style={styles.playlistCover}
-                />
-                <View style={styles.playlistInfo}>
-                  <Text style={styles.playlistTitle}>{playlist.title}</Text>
-                  <Text style={styles.playlistDescription}>
-                    {playlist.description}
-                  </Text>
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Çalma Listelerin</Text>
+              <Text style={styles.sectionCount}>{playlists.length}</Text>
+            </View>
+            {playlists.length === 0 ? (
+              <TouchableOpacity style={styles.emptyPlaylist} onPress={openCreate}>
+                <View style={styles.emptyIcon}>
+                  <Ionicons name="add" size={28} color={Colors.primaryLight} />
                 </View>
-                <TouchableOpacity style={styles.moreButton}>
-                  <Ionicons
-                    name="ellipsis-horizontal"
-                    size={20}
-                    color={Colors.textSecondary}
-                  />
-                </TouchableOpacity>
+                <View style={styles.playlistInfo}>
+                  <Text style={styles.playlistTitle}>İlk listeni oluştur</Text>
+                  <Text style={styles.playlistDescription}>Katalogdan ve cihazından parçalar ekle</Text>
+                </View>
+                <Ionicons name="chevron-forward" size={20} color={Colors.textSecondary} />
               </TouchableOpacity>
-            ))}
-          </Animated.View>
-
-          {/* Alt Banner Reklam */}
-          <AdBanner size="ANCHORED_ADAPTIVE_BANNER" />
-
+            ) : (
+              playlists.map((playlist) => (
+                <View key={playlist.id} style={styles.playlistRow}>
+                  <TouchableOpacity
+                    style={styles.playlistMain}
+                    activeOpacity={0.8}
+                    onPress={() => navigation.navigate('PlaylistDetail', { playlistId: playlist.id })}
+                  >
+                    <Image source={{ uri: playlist.cover }} style={styles.playlistCover} />
+                    <View style={styles.playlistInfo}>
+                      <Text style={styles.playlistTitle} numberOfLines={1}>{playlist.title}</Text>
+                      <Text style={styles.playlistDescription}>{playlist.songs.length} parça</Text>
+                    </View>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={styles.moreButton}
+                    onPress={() => showPlaylistActions(playlist)}
+                    accessibilityLabel={`${playlist.title} seçenekleri`}
+                  >
+                    <Ionicons name="ellipsis-horizontal" size={22} color={Colors.textSecondary} />
+                  </TouchableOpacity>
+                </View>
+              ))
+            )}
+          </View>
           <View style={styles.bottomPadding} />
         </ScrollView>
 
-        {/* Playlist Olusturma Modal */}
-        <Modal
-          animationType="slide"
-          transparent={true}
-          visible={createModalVisible}
-          onRequestClose={() => setCreateModalVisible(false)}
-        >
+        <Modal animationType="slide" transparent visible={editorVisible} onRequestClose={closeEditor}>
           <View style={styles.modalOverlay}>
+            <TouchableOpacity style={styles.modalDismiss} activeOpacity={1} onPress={closeEditor} />
             <View style={styles.modalContent}>
-              <Text style={styles.modalTitle}>Yeni Calma Listesi</Text>
+              <View style={styles.modalHandle} />
+              <Text style={styles.modalTitle}>{editingPlaylist ? 'Listeyi yeniden adlandır' : 'Yeni çalma listesi'}</Text>
               <TextInput
                 style={styles.modalInput}
-                placeholder="Calma listesi adi..."
+                placeholder="Çalma listesi adı"
                 placeholderTextColor={Colors.textMuted}
-                value={newPlaylistName}
-                onChangeText={setNewPlaylistName}
+                value={playlistName}
+                onChangeText={setPlaylistName}
                 autoFocus
+                maxLength={50}
+                returnKeyType="done"
+                onSubmitEditing={handleSave}
               />
               <View style={styles.modalButtons}>
-                <TouchableOpacity
-                  style={styles.modalCancelButton}
-                  onPress={() => {
-                    setNewPlaylistName('');
-                    setCreateModalVisible(false);
-                  }}
-                >
-                  <Text style={styles.modalCancelText}>Iptal</Text>
+                <TouchableOpacity style={styles.modalCancelButton} onPress={closeEditor}>
+                  <Text style={styles.modalCancelText}>İptal</Text>
                 </TouchableOpacity>
-                <TouchableOpacity
-                  style={styles.modalCreateButton}
-                  onPress={handleCreatePlaylist}
-                >
-                  <LinearGradient
-                    colors={Gradients.main}
-                    style={styles.modalCreateGradient}
-                  >
-                    <Text style={styles.modalCreateText}>Olustur</Text>
+                <TouchableOpacity style={styles.modalCreateButton} onPress={handleSave} disabled={saving}>
+                  <LinearGradient colors={Gradients.main} style={styles.modalCreateGradient}>
+                    <Text style={styles.modalCreateText}>{saving ? 'Kaydediliyor…' : 'Kaydet'}</Text>
                   </LinearGradient>
                 </TouchableOpacity>
               </View>
@@ -207,156 +230,44 @@ const LibraryScreen = ({ navigation }) => {
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 10,
-    paddingBottom: 16,
-  },
-  title: {
-    color: Colors.textPrimary,
-    fontSize: 28,
-    fontWeight: 'bold',
-  },
-  addButton: {
-    padding: 4,
-  },
-  scrollContent: {
-    paddingTop: 8,
-  },
-  libraryList: {
-    paddingHorizontal: 20,
-  },
-  libraryItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.divider,
-  },
-  libraryIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: 8,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  libraryInfo: {
-    flex: 1,
-    marginLeft: 16,
-  },
-  libraryTitle: {
-    color: Colors.textPrimary,
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  libraryDescription: {
-    color: Colors.textSecondary,
-    fontSize: 13,
-    marginTop: 2,
-  },
-  section: {
-    marginTop: 24,
-    paddingHorizontal: 20,
-  },
-  sectionTitle: {
-    color: Colors.textPrimary,
-    fontSize: 20,
-    fontWeight: 'bold',
-    marginBottom: 16,
-  },
-  playlistItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  playlistCover: {
-    width: 64,
-    height: 64,
-    borderRadius: 8,
-  },
-  playlistInfo: {
-    flex: 1,
-    marginLeft: 16,
-  },
-  playlistTitle: {
-    color: Colors.textPrimary,
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  playlistDescription: {
-    color: Colors.textSecondary,
-    fontSize: 13,
-    marginTop: 2,
-  },
-  moreButton: {
-    padding: 8,
-  },
-  bottomPadding: {
-    height: 80,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.7)',
-    justifyContent: 'flex-end',
-  },
-  modalContent: {
-    backgroundColor: Colors.surface,
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 24,
-  },
-  modalTitle: {
-    color: Colors.textPrimary,
-    fontSize: 20,
-    fontWeight: 'bold',
-    marginBottom: 16,
-  },
-  modalInput: {
-    backgroundColor: Colors.background,
-    borderRadius: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    color: Colors.textPrimary,
-    fontSize: 16,
-    marginBottom: 20,
-  },
-  modalButtons: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  modalCancelButton: {
-    flex: 1,
-    paddingVertical: 14,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: Colors.divider,
-    alignItems: 'center',
-  },
-  modalCancelText: {
-    color: Colors.textSecondary,
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  modalCreateButton: {
-    flex: 1,
-    borderRadius: 12,
-    overflow: 'hidden',
-  },
-  modalCreateGradient: {
-    paddingVertical: 14,
-    alignItems: 'center',
-  },
-  modalCreateText: {
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '600',
-  },
+  container: { flex: 1 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingTop: 12, paddingBottom: 18 },
+  title: { color: Colors.textPrimary, fontSize: 28, fontWeight: 'bold' },
+  subtitle: { color: Colors.textSecondary, fontSize: 12, marginTop: 4 },
+  addButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: Colors.surface, borderRadius: 22 },
+  scrollContent: { paddingTop: 8 },
+  libraryList: { paddingHorizontal: 20 },
+  libraryItem: { flexDirection: 'row', alignItems: 'center', minHeight: 80, borderBottomWidth: 1, borderBottomColor: Colors.divider },
+  libraryIcon: { width: 54, height: 54, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
+  libraryInfo: { flex: 1, marginLeft: 16 },
+  libraryTitle: { color: Colors.textPrimary, fontSize: 16, fontWeight: '600' },
+  libraryDescription: { color: Colors.textSecondary, fontSize: 13, marginTop: 3 },
+  section: { marginTop: 28, paddingHorizontal: 20 },
+  sectionHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 16 },
+  sectionTitle: { color: Colors.textPrimary, fontSize: 20, fontWeight: 'bold' },
+  sectionCount: { color: Colors.textMuted, fontSize: 14 },
+  playlistRow: { flexDirection: 'row', alignItems: 'center', marginBottom: 12, backgroundColor: 'rgba(255,255,255,0.025)', borderRadius: 12 },
+  playlistMain: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 76 },
+  playlistCover: { width: 60, height: 60, borderRadius: 10 },
+  playlistInfo: { flex: 1, marginLeft: 14 },
+  playlistTitle: { color: Colors.textPrimary, fontSize: 16, fontWeight: '600' },
+  playlistDescription: { color: Colors.textSecondary, fontSize: 13, marginTop: 4 },
+  moreButton: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
+  emptyPlaylist: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14 },
+  emptyIcon: { width: 60, height: 60, borderRadius: 10, borderWidth: 1, borderStyle: 'dashed', borderColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
+  bottomPadding: { height: 90 },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.72)', justifyContent: 'flex-end' },
+  modalDismiss: { flex: 1 },
+  modalContent: { backgroundColor: Colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24 },
+  modalHandle: { width: 36, height: 4, borderRadius: 2, backgroundColor: Colors.divider, alignSelf: 'center', marginBottom: 20 },
+  modalTitle: { color: Colors.textPrimary, fontSize: 20, fontWeight: 'bold', marginBottom: 16 },
+  modalInput: { backgroundColor: Colors.background, borderRadius: 12, paddingHorizontal: 16, minHeight: 52, color: Colors.textPrimary, fontSize: 16, marginBottom: 20 },
+  modalButtons: { flexDirection: 'row', gap: 12 },
+  modalCancelButton: { flex: 1, minHeight: 48, borderRadius: 12, borderWidth: 1, borderColor: Colors.divider, alignItems: 'center', justifyContent: 'center' },
+  modalCancelText: { color: Colors.textSecondary, fontSize: 16, fontWeight: '600' },
+  modalCreateButton: { flex: 1, borderRadius: 12, overflow: 'hidden' },
+  modalCreateGradient: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  modalCreateText: { color: '#FFFFFF', fontSize: 16, fontWeight: '600' },
 });
 
 export default LibraryScreen;

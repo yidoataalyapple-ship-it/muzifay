@@ -1,150 +1,118 @@
-import React, { useState, useCallback } from 'react';
+import React, { useCallback, useState } from 'react';
 import {
-  View,
-  Text,
-  ScrollView,
-  TouchableOpacity,
-  StyleSheet,
-  Alert,
   ActivityIndicator,
+  Alert,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
+import * as DocumentPicker from 'expo-document-picker';
+import Animated, { FadeIn, FadeInUp } from 'react-native-reanimated';
 import { Colors, Gradients } from '../theme/colors';
 import { useMusic } from '../context/MusicContext';
 import GradientBackground from '../components/GradientBackground';
 import SongListItem from '../components/SongListItem';
-import AdBanner from '../components/AdBanner';
-import Animated, { FadeInUp, FadeIn } from 'react-native-reanimated';
 
 const LocalMusicScreen = () => {
-  const { localSongs, playSong, addLocalSong, removeLocalSong } = useMusic();
+  const { localSongs, playSong, importLocalSongs, removeLocalSong } = useMusic();
   const [loading, setLoading] = useState(false);
 
-  const pickAndPlayAudio = useCallback(async () => {
+  const pickAudio = useCallback(async () => {
     try {
       setLoading(true);
       const result = await DocumentPicker.getDocumentAsync({
-        type: ['audio/*'],
+        type: 'audio/*',
         copyToCacheDirectory: true,
+        multiple: true,
       });
+      if (result.canceled || !result.assets?.length) return;
 
-      if (result.canceled === false && result.assets && result.assets.length > 0) {
-        const asset = result.assets[0];
-        const newSong = {
-          id: `local-${Date.now()}`,
-          title: asset.name.replace(/\.[^/.]+$/, '') || 'Bilinmeyen Sarki',
-          artist: 'Yerel Dosya',
-          album: 'Cihazdan',
-          duration: 0,
-          cover: 'https://picsum.photos/400/400?random=99',
-          url: asset.uri,
-          genre: 'Yerel',
-          year: '2024',
-          isLocal: true,
-        };
-
-        await addLocalSong(newSong);
-        await playSong(newSong);
+      const imported = await importLocalSongs(result.assets);
+      if (imported.length) {
+        await playSong(imported[0], [...localSongs, ...imported]);
+        if (result.assets.length > 1) {
+          Alert.alert('Parçalar eklendi', `${imported.length} ses dosyası kalıcı kitaplığınıza kopyalandı.`);
+        }
       }
     } catch (error) {
-      console.error('Dosya secme hatasi:', error);
-      Alert.alert('Hata', 'Ses dosyasi secilirken bir hata olustu.');
+      console.error('Dosya seçme hatası:', error);
+      Alert.alert('Dosyalar eklenemedi', 'Seçilen ses dosyalarından biri açılamadı veya kopyalanamadı. Tekrar deneyin.');
     } finally {
       setLoading(false);
     }
-  }, [addLocalSong, playSong]);
+  }, [importLocalSongs, localSongs, playSong]);
 
   const handleRemoveSong = useCallback((songId) => {
-    Alert.alert(
-      'Sarkiyi Sil',
-      'Bu sarkiyi listeden kaldirmak istiyor musunuz?',
-      [
-        { text: 'Iptal', style: 'cancel' },
-        { text: 'Sil', style: 'destructive', onPress: () => removeLocalSong(songId) },
-      ]
-    );
-  }, [removeLocalSong]);
+    const song = localSongs.find((item) => item.id === songId);
+    Alert.alert('Parçayı sil', `“${song?.title || 'Bu parça'}” uygulamanın kitaplığından ve cihazdaki kopyasıyla birlikte silinsin mi?`, [
+      { text: 'Vazgeç', style: 'cancel' },
+      {
+        text: 'Sil',
+        style: 'destructive',
+        onPress: () => removeLocalSong(songId).catch((error) => Alert.alert('Silinemedi', error.message)),
+      },
+    ]);
+  }, [localSongs, removeLocalSong]);
 
   return (
     <GradientBackground colors={Gradients.dark}>
       <SafeAreaView style={styles.container} edges={['top']}>
-        {/* Ust Banner Reklam */}
-        <AdBanner />
-
-        {/* Header */}
         <View style={styles.header}>
-          <View>
-            <Text style={styles.title}>Cihazdan Cal</Text>
-            <Text style={styles.subtitle}>{localSongs.length} yerel sarki</Text>
-          </View>
+          <Text style={styles.title}>Cihazdan Çal</Text>
+          <Text style={styles.subtitle}>{localSongs.length} yerel parça · Kalıcı kitaplık</Text>
         </View>
 
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.scrollContent}
-        >
-          {/* Dosya Sec Butonu */}
-          <Animated.View entering={FadeInUp.delay(100)} style={styles.addButtonContainer}>
-            <TouchableOpacity
-              style={styles.addButton}
-              onPress={pickAndPlayAudio}
-              disabled={loading}
-              activeOpacity={0.8}
-            >
-              <LinearGradient
-                colors={Gradients.main}
-                start={{ x: 0, y: 0 }}
-                end={{ x: 1, y: 1 }}
-                style={styles.addButtonGradient}
-              >
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
+          <Animated.View entering={FadeInUp.delay(80)} style={styles.addButtonContainer}>
+            <TouchableOpacity style={styles.addButton} onPress={pickAudio} disabled={loading} activeOpacity={0.8}>
+              <LinearGradient colors={Gradients.main} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.addButtonGradient}>
                 {loading ? (
-                  <ActivityIndicator color="#FFF" size="small" />
+                  <>
+                    <ActivityIndicator color="#FFFFFF" size="small" />
+                    <Text style={styles.addButtonText}>Dosyalar hazırlanıyor…</Text>
+                  </>
                 ) : (
                   <>
                     <Ionicons name="add-circle" size={32} color="#FFFFFF" />
-                    <Text style={styles.addButtonText}>Sarki Ekle</Text>
-                    <Text style={styles.addButtonSubtext}>Cihazindan ses dosyasi sec</Text>
+                    <Text style={styles.addButtonText}>Parça ekle</Text>
+                    <Text style={styles.addButtonSubtext}>Bir veya birden fazla ses dosyası seç</Text>
                   </>
                 )}
               </LinearGradient>
             </TouchableOpacity>
           </Animated.View>
 
-          {/* Yardim Metni */}
-          {localSongs.length === 0 && (
-            <Animated.View entering={FadeIn.delay(200)} style={styles.emptyContainer}>
-              <Ionicons name="musical-note" size={64} color={Colors.textMuted} />
-              <Text style={styles.emptyTitle}>Henuz sarki yok</Text>
-              <Text style={styles.emptyText}>
-                Cihazindan ses dosyalari eklemek icin yukaridaki "Sarki Ekle" butonuna dokun.
-              </Text>
+          {localSongs.length === 0 ? (
+            <Animated.View entering={FadeIn.delay(160)} style={styles.emptyContainer}>
+              <Ionicons name="folder-open-outline" size={64} color={Colors.textMuted} />
+              <Text style={styles.emptyTitle}>Yerel kitaplığın boş</Text>
+              <Text style={styles.emptyText}>Seçtiğin dosyalar uygulamanın kalıcı alanına kopyalanır; önbellek temizlendiğinde listeden kaybolmaz.</Text>
             </Animated.View>
-          )}
-
-          {/* Yerel Sarki Listesi */}
-          {localSongs.length > 0 && (
-            <Animated.View entering={FadeInUp.delay(200)}>
+          ) : (
+            <Animated.View entering={FadeInUp.delay(140)}>
               <View style={styles.sectionHeader}>
-                <Text style={styles.sectionTitle}>Yerel Sarkilarin</Text>
+                <Text style={styles.sectionTitle}>Yerel Parçaların</Text>
+                <TouchableOpacity style={styles.playAllButton} onPress={() => playSong(localSongs[0], localSongs)}>
+                  <Ionicons name="play" size={18} color={Colors.primaryLight} />
+                  <Text style={styles.playAllText}>Tümünü çal</Text>
+                </TouchableOpacity>
               </View>
               {localSongs.map((song, index) => (
-                <View key={song.id} style={styles.songRow}>
-                  <View style={styles.songItem}>
-                    <SongListItem
-                      song={song}
-                      index={index + 1}
-                      onOptionsPress={handleRemoveSong}
-                    />
-                  </View>
-                </View>
+                <SongListItem
+                  key={song.id}
+                  song={song}
+                  index={index + 1}
+                  queue={localSongs}
+                  onOptionsPress={handleRemoveSong}
+                />
               ))}
             </Animated.View>
           )}
-
-          {/* Alt Banner Reklam */}
-          <AdBanner size="ANCHORED_ADAPTIVE_BANNER" />
-
           <View style={styles.bottomPadding} />
         </ScrollView>
       </SafeAreaView>
@@ -152,95 +120,25 @@ const LocalMusicScreen = () => {
   );
 };
 
-import { LinearGradient } from 'expo-linear-gradient';
-import * as DocumentPicker from 'expo-document-picker';
-
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  header: {
-    paddingHorizontal: 20,
-    paddingTop: 10,
-    paddingBottom: 16,
-  },
-  title: {
-    color: Colors.textPrimary,
-    fontSize: 28,
-    fontWeight: 'bold',
-  },
-  subtitle: {
-    color: Colors.textSecondary,
-    fontSize: 14,
-    marginTop: 4,
-  },
-  scrollContent: {
-    paddingTop: 8,
-  },
-  addButtonContainer: {
-    paddingHorizontal: 20,
-    marginBottom: 24,
-  },
-  addButton: {
-    borderRadius: 16,
-    overflow: 'hidden',
-  },
-  addButtonGradient: {
-    paddingVertical: 24,
-    paddingHorizontal: 20,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  addButtonText: {
-    color: '#FFFFFF',
-    fontSize: 18,
-    fontWeight: 'bold',
-    marginTop: 8,
-  },
-  addButtonSubtext: {
-    color: 'rgba(255,255,255,0.8)',
-    fontSize: 13,
-    marginTop: 4,
-  },
-  emptyContainer: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingTop: 60,
-    paddingHorizontal: 40,
-  },
-  emptyTitle: {
-    color: Colors.textPrimary,
-    fontSize: 20,
-    fontWeight: 'bold',
-    marginTop: 16,
-  },
-  emptyText: {
-    color: Colors.textSecondary,
-    fontSize: 14,
-    textAlign: 'center',
-    marginTop: 8,
-    lineHeight: 20,
-  },
-  sectionHeader: {
-    paddingHorizontal: 20,
-    marginBottom: 12,
-  },
-  sectionTitle: {
-    color: Colors.textPrimary,
-    fontSize: 20,
-    fontWeight: 'bold',
-  },
-  songRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingRight: 8,
-  },
-  songItem: {
-    flex: 1,
-  },
-  bottomPadding: {
-    height: 80,
-  },
+  container: { flex: 1 },
+  header: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 18 },
+  title: { color: Colors.textPrimary, fontSize: 28, fontWeight: 'bold' },
+  subtitle: { color: Colors.textSecondary, fontSize: 13, marginTop: 4 },
+  scrollContent: { paddingTop: 8 },
+  addButtonContainer: { paddingHorizontal: 20, marginBottom: 24 },
+  addButton: { borderRadius: 16, overflow: 'hidden' },
+  addButtonGradient: { minHeight: 126, paddingVertical: 22, paddingHorizontal: 20, alignItems: 'center', justifyContent: 'center' },
+  addButtonText: { color: '#FFFFFF', fontSize: 18, fontWeight: 'bold', marginTop: 8 },
+  addButtonSubtext: { color: '#FFFFFF', opacity: 0.85, fontSize: 13, marginTop: 4 },
+  emptyContainer: { alignItems: 'center', justifyContent: 'center', paddingTop: 48, paddingHorizontal: 40 },
+  emptyTitle: { color: Colors.textPrimary, fontSize: 20, fontWeight: 'bold', marginTop: 16 },
+  emptyText: { color: Colors.textSecondary, fontSize: 14, textAlign: 'center', marginTop: 8, lineHeight: 21 },
+  sectionHeader: { paddingHorizontal: 20, marginBottom: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  sectionTitle: { color: Colors.textPrimary, fontSize: 20, fontWeight: 'bold' },
+  playAllButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', gap: 5 },
+  playAllText: { color: Colors.primaryLight, fontSize: 13, fontWeight: '600' },
+  bottomPadding: { height: 90 },
 });
 
 export default LocalMusicScreen;
