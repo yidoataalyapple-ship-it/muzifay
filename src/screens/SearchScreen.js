@@ -13,7 +13,6 @@ import { Colors, Gradients } from '../theme/colors';
 import { useMusic } from '../context/MusicContext';
 import SongListItem from '../components/SongListItem';
 import GradientBackground from '../components/GradientBackground';
-import AdBanner from '../components/AdBanner';
 import Animated, { FadeInUp, FadeIn } from 'react-native-reanimated';
 
 const GENRES = [
@@ -55,9 +54,6 @@ const SearchScreen = () => {
   return (
     <GradientBackground colors={Gradients.dark}>
       <SafeAreaView style={styles.container} edges={['top']}>
-        {/* Ust Banner Reklam */}
-        <AdBanner />
-
         {/* Header */}
         <View style={styles.header}>
           <Text style={styles.title}>Ara</Text>
@@ -187,9 +183,6 @@ const SearchScreen = () => {
               </View>
             </>
           )}
-
-          {/* Alt Banner Reklam */}
-          <AdBanner size="ANCHORED_ADAPTIVE_BANNER" />
 
           <View style={styles.bottomPadding} />
         </ScrollView>

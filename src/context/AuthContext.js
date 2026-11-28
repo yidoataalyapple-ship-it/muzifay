@@ -1,26 +1,34 @@
-import React, { createContext, useState, useContext, useEffect } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { auth } from '../firebase/config';
 import {
+  createUserWithEmailAndPassword,
   onAuthStateChanged,
   signInWithEmailAndPassword,
-  createUserWithEmailAndPassword,
   signOut,
-  updateProfile,
+  updateProfile as updateFirebaseProfile,
 } from 'firebase/auth';
 
 const AuthContext = createContext({});
+const GUEST_NAME_KEY = 'guestDisplayName';
 
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
+  const [accountName, setAccountName] = useState('');
+  const [guestName, setGuestName] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      setUser(user);
-      setLoading(false);
-    });
+    AsyncStorage.getItem(GUEST_NAME_KEY).then((name) => {
+      if (name) setGuestName(name);
+    }).catch(() => {});
 
+    const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
+      setUser(nextUser);
+      setAccountName(nextUser?.displayName || '');
+      setLoading(false);
+    }, () => setLoading(false));
     return unsubscribe;
   }, []);
 
@@ -39,7 +47,8 @@ export const AuthProvider = ({ children }) => {
     try {
       setError(null);
       const result = await createUserWithEmailAndPassword(auth, email, password);
-      await updateProfile(result.user, { displayName });
+      await updateFirebaseProfile(result.user, { displayName });
+      setAccountName(displayName);
       return result.user;
     } catch (err) {
       setError(err.message);
@@ -51,10 +60,24 @@ export const AuthProvider = ({ children }) => {
     try {
       await signOut(auth);
       setUser(null);
+      setAccountName('');
     } catch (err) {
       setError(err.message);
       throw err;
     }
+  };
+
+  const updateDisplayName = async (name) => {
+    const cleanName = name.trim();
+    if (!cleanName) throw new Error('Görünür ad boş olamaz.');
+    if (user) {
+      await updateFirebaseProfile(user, { displayName: cleanName });
+      setAccountName(cleanName);
+    } else {
+      await AsyncStorage.setItem(GUEST_NAME_KEY, cleanName);
+      setGuestName(cleanName);
+    }
+    return cleanName;
   };
 
   const value = {
@@ -64,7 +87,9 @@ export const AuthProvider = ({ children }) => {
     login,
     register,
     logout,
-    isAuthenticated: !!user,
+    updateDisplayName,
+    displayName: accountName || guestName || 'Misafir Kullanıcı',
+    isAuthenticated: Boolean(user),
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

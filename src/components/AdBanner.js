@@ -1,31 +1,26 @@
-import React from 'react';
-import { View, StyleSheet } from 'react-native';
+import React, { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
 import { BannerAd, BannerAdSize, TestIds } from 'react-native-google-mobile-ads';
 import { Colors } from '../theme/colors';
+import { useAds } from '../context/AdsContext';
 
 const BANNER_UNIT_ID = __DEV__
   ? TestIds.BANNER
   : 'ca-app-pub-4492429510539065/5179858800';
 
-/**
- * Banner Reklam bileseni
- * Ekranin altinda sabit banner reklam gosterir
- */
 const AdBanner = ({ style, size = BannerAdSize.ANCHORED_ADAPTIVE_BANNER }) => {
+  const { isAdFree } = useAds();
+  const [failed, setFailed] = useState(false);
+
+  if (isAdFree || failed) return null;
+
   return (
     <View style={[styles.container, style]}>
       <BannerAd
         unitId={BANNER_UNIT_ID}
         size={size}
-        requestOptions={{
-          requestNonPersonalizedAdsOnly: true,
-        }}
-        onPaid={(event) => {
-          console.log('AdMob Banner: Odeme alindi', event);
-        }}
-        onFailedToLoad={(error) => {
-          console.log('AdMob Banner: Yukleme hatasi', error);
-        }}
+        requestOptions={{ requestNonPersonalizedAdsOnly: true }}
+        onFailedToLoad={() => setFailed(true)}
       />
     </View>
   );
