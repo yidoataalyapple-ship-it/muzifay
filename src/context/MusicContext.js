@@ -8,11 +8,12 @@ import React, {
 } from 'react';
 import { Alert } from 'react-native';
 import { Audio } from 'expo-av';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import * as Network from 'expo-network';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getQueueThroughCurrent, insertSongNext } from '../utils/queue';
 import { createDownloadQueue } from '../utils/downloadQueue';
+import { emptyStats, normalizeStats, recordSongPlay } from '../utils/listeningStats';
 import { useSettings } from './SettingsContext';
 
 const MusicContext = createContext({});
@@ -23,6 +24,7 @@ const STORAGE_KEYS = {
   local: 'localSongs',
   playlists: 'userPlaylists',
   preferences: 'playbackPreferences',
+  stats: 'listeningStats',
 };
 
 export const PLAYBACK_RATES = [0.75, 1, 1.25, 1.5, 2];
@@ -92,6 +94,7 @@ export const MusicProvider = ({ children }) => {
   const [localSongs, setLocalSongs] = useState([]);
   const [sleepTimerEnd, setSleepTimerEnd] = useState(null);
   const [downloadProgress, setDownloadProgress] = useState({});
+  const [listeningStats, setListeningStats] = useState(emptyStats());
   const [isHydrated, setIsHydrated] = useState(false);
 
   const soundRef = useRef(null);
@@ -113,6 +116,7 @@ export const MusicProvider = ({ children }) => {
   const settingsRef = useRef(settings);
   const downloadTasksRef = useRef(new Map());
   const downloadQueueRef = useRef(createDownloadQueue({ concurrency: 1 }));
+  const statsRef = useRef(emptyStats());
 
   useEffect(() => { settingsRef.current = settings; }, [settings]);
 
@@ -131,12 +135,13 @@ export const MusicProvider = ({ children }) => {
     let active = true;
     const hydrate = async () => {
       try {
-        const [liked, recent, local, savedPlaylists, preferences] = await Promise.all([
+        const [liked, recent, local, savedPlaylists, preferences, stats] = await Promise.all([
           AsyncStorage.getItem(STORAGE_KEYS.liked),
           AsyncStorage.getItem(STORAGE_KEYS.recent),
           AsyncStorage.getItem(STORAGE_KEYS.local),
           AsyncStorage.getItem(STORAGE_KEYS.playlists),
           AsyncStorage.getItem(STORAGE_KEYS.preferences),
+          AsyncStorage.getItem(STORAGE_KEYS.stats),
         ]);
         if (!active) {return;}
 
@@ -145,11 +150,13 @@ export const MusicProvider = ({ children }) => {
         const localList = parseArray(local);
         const playlistList = parseArray(savedPlaylists);
         const prefs = parseObject(preferences);
+        const restoredStats = normalizeStats(stats ? parseObject(stats) : null);
 
         likedSongsRef.current = likedList;
         recentSongsRef.current = recentList;
         localSongsRef.current = localList;
         playlistsRef.current = playlistList;
+        statsRef.current = restoredStats;
         allSongsRef.current = [...DEMO_SONGS, ...localList];
         repeatModeRef.current = ['none', 'all', 'one'].includes(prefs.repeatMode) ? prefs.repeatMode : 'none';
         shuffleModeRef.current = Boolean(prefs.shuffleMode);
@@ -159,6 +166,7 @@ export const MusicProvider = ({ children }) => {
         setRecentSongs(recentList);
         setLocalSongs(localList);
         setPlaylists(playlistList);
+        setListeningStats(restoredStats);
         setRepeatMode(repeatModeRef.current);
         setShuffleMode(shuffleModeRef.current);
         setPlaybackRate(playbackRateRef.current);
@@ -170,6 +178,16 @@ export const MusicProvider = ({ children }) => {
     };
     hydrate();
     return () => { active = false; };
+  }, []);
+
+  const recordListening = useCallback((song, playedSeconds = 0) => {
+    if (!song?.id) {return;}
+    const nextStats = recordSongPlay(statsRef.current, song, playedSeconds);
+    statsRef.current = nextStats;
+    setListeningStats(nextStats);
+    AsyncStorage.setItem(STORAGE_KEYS.stats, JSON.stringify(nextStats)).catch(() => {
+      // İstatistik kaydı başarısız olsa bile oynatma devam eder.
+    });
   }, []);
 
   const addToRecent = useCallback(async (song) => {
@@ -202,13 +220,18 @@ export const MusicProvider = ({ children }) => {
     setIsBuffering(Boolean(status.isBuffering));
 
     if (status.didJustFinish) {
+      const finishedSong = currentSongRef.current;
+      const listenedSeconds = (status.durationMillis || status.positionMillis || 0) / 1000;
+      if (finishedSong && listenedSeconds > 3) {
+        recordListening(finishedSong, listenedSeconds);
+      }
       if (repeatModeRef.current === 'one') {
         soundRef.current?.replayAsync().catch(() => setIsPlaying(false));
       } else {
         playNextRef.current?.(true);
       }
     }
-  }, []);
+  }, [recordListening]);
 
   const ensureNetworkAllowed = useCallback(async (isDownload = false) => {
     const network = await Network.getNetworkStateAsync();
@@ -244,7 +267,12 @@ export const MusicProvider = ({ children }) => {
     try {
       const previousSound = soundRef.current;
       soundRef.current = null;
-      if (previousSound) {await previousSound.unloadAsync();}
+      if (previousSound) {
+        if (currentSongRef.current && positionRef.current > 3) {
+          recordListening(currentSongRef.current, positionRef.current);
+        }
+        await previousSound.unloadAsync();
+      }
 
       const requestedQueue = songQueue?.length ? songQueue : allSongsRef.current;
       const nextQueue = requestedQueue.some((item) => item.id === song.id)
@@ -278,6 +306,7 @@ export const MusicProvider = ({ children }) => {
       setIsPlaying(true);
       setIsBuffering(false);
       addToRecent(song);
+      recordListening(song, 0);
       return true;
     } catch (error) {
       if (requestId === playRequestRef.current) {
@@ -288,7 +317,7 @@ export const MusicProvider = ({ children }) => {
       }
       return false;
     }
-  }, [addToRecent, ensureNetworkAllowed, handlePlaybackStatus, updateQueue]);
+  }, [addToRecent, ensureNetworkAllowed, handlePlaybackStatus, updateQueue, recordListening]);
 
   const playNext = useCallback(async (automatic = false) => {
     if (automatic && !settingsRef.current.autoplay) {
@@ -787,6 +816,7 @@ export const MusicProvider = ({ children }) => {
     queueIndex,
     recentSongs,
     localSongs,
+    listeningStats,
     sleepTimerEnd,
     downloadProgress,
     playSong,

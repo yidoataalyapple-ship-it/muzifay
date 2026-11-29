@@ -17,13 +17,14 @@ import { useTheme } from '../context/SettingsContext';
 import { useAuth } from '../context/AuthContext';
 import { useMusic } from '../context/MusicContext';
 import { useAds } from '../context/AdsContext';
+import { formatListeningTime, getTopArtists, getTopSongs } from '../utils/listeningStats';
 import GradientBackground from '../components/GradientBackground';
 
 const ProfileScreen = ({ navigation }) => {
   const { Colors, Gradients, theme } = useTheme();
   const styles = React.useMemo(() => createStyles(Colors), [Colors]);
   const { user, logout, updateDisplayName, displayName } = useAuth();
-  const { songs, localSongs, likedSongs, playlists, recentSongs } = useMusic();
+  const { songs, localSongs, likedSongs, playlists, recentSongs, listeningStats } = useMusic();
   const { rewardedLoaded, showRewarded, isAdFree, adFreeMinutes } = useAds();
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [draftName, setDraftName] = useState('');
@@ -75,11 +76,11 @@ const ProfileScreen = ({ navigation }) => {
     {
       id: 'about',
       title: 'Hakkında',
-      description: 'Müzifay v1.3.0 · React Native + Expo',
+      description: 'Müzifay v1.4.0 · React Native + Expo',
       icon: 'information-circle-outline',
       onPress: () => Alert.alert(
         'Müzifay',
-        'Müzik kataloğunu ve cihazındaki ses dosyalarını çal; beğeniler, geçmiş ve çalma listeleri cihazında saklanır.\n\nSürüm: 1.3.0',
+        'Müzik kataloğunu ve cihazındaki ses dosyalarını çal; beğeniler, geçmiş ve çalma listeleri cihazında saklanır.\n\nSürüm: 1.4.0',
         [{ text: 'Tamam' }],
       ),
     },
@@ -146,6 +147,53 @@ const ProfileScreen = ({ navigation }) => {
               <Text style={styles.statNumber}>{playlists.length}</Text>
               <Text style={styles.statLabel}>Liste</Text>
             </View>
+          </Animated.View>
+
+          <Animated.View entering={FadeInUp.delay(100)} style={styles.listeningCard}>
+            <View style={styles.listeningHeader}>
+              <Ionicons name="bar-chart-outline" size={20} color={Colors.primaryLight} />
+              <Text style={styles.listeningTitle}>Dinleme İstatistikleri</Text>
+            </View>
+            <View style={styles.listeningSummary}>
+              <View style={styles.listeningSummaryItem}>
+                <Text style={styles.listeningSummaryValue}>{formatListeningTime(listeningStats.totalSeconds)}</Text>
+                <Text style={styles.listeningSummaryLabel}>Toplam dinleme</Text>
+              </View>
+              <View style={styles.listeningSummaryItem}>
+                <Text style={styles.listeningSummaryValue}>{listeningStats.totalPlays}</Text>
+                <Text style={styles.listeningSummaryLabel}>Parça çalınma</Text>
+              </View>
+            </View>
+            {getTopArtists(listeningStats, 3).length > 0 && (
+              <View style={styles.listeningSection}>
+                <Text style={styles.listeningSectionTitle}>En çok dinlenen sanatçılar</Text>
+                {getTopArtists(listeningStats, 3).map((artist, index) => (
+                  <View key={artist.name} style={styles.listeningRow}>
+                    <Text style={styles.listeningRank}>{index + 1}</Text>
+                    <Text style={styles.listeningName} numberOfLines={1}>{artist.name}</Text>
+                    <Text style={styles.listeningValue}>{formatListeningTime(artist.seconds)}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
+            {getTopSongs(listeningStats, 3).length > 0 && (
+              <View style={styles.listeningSection}>
+                <Text style={styles.listeningSectionTitle}>En çok dinlenen parçalar</Text>
+                {getTopSongs(listeningStats, 3).map((song, index) => (
+                  <View key={song.id} style={styles.listeningRow}>
+                    <Text style={styles.listeningRank}>{index + 1}</Text>
+                    <View style={styles.listeningSongInfo}>
+                      <Text style={styles.listeningName} numberOfLines={1}>{song.title}</Text>
+                      <Text style={styles.listeningArtist} numberOfLines={1}>{song.artist}</Text>
+                    </View>
+                    <Text style={styles.listeningValue}>{formatListeningTime(song.seconds)}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
+            {listeningStats.totalPlays === 0 && (
+              <Text style={styles.listeningEmpty}>Henüz istatistik yok. Bir parça çaldıkça burada görünür.</Text>
+            )}
           </Animated.View>
 
           <Animated.View entering={FadeInUp.delay(120)} style={styles.rewardedContainer}>
@@ -261,6 +309,22 @@ const createStyles = (Colors) => StyleSheet.create({
   statDivider: { width: 1, height: 30, backgroundColor: Colors.divider },
   statNumber: { color: Colors.primary, fontSize: 20, fontWeight: 'bold' },
   statLabel: { color: Colors.textSecondary, fontSize: 12, marginTop: 4 },
+  listeningCard: { backgroundColor: Colors.surface, marginHorizontal: 20, borderRadius: 14, marginTop: 20, padding: 16 },
+  listeningHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 14 },
+  listeningTitle: { color: Colors.textPrimary, fontSize: 15, fontWeight: '600' },
+  listeningSummary: { flexDirection: 'row', gap: 12, marginBottom: 4 },
+  listeningSummaryItem: { flex: 1, backgroundColor: Colors.surfaceHighlight, borderRadius: 10, paddingVertical: 12, paddingHorizontal: 14 },
+  listeningSummaryValue: { color: Colors.primary, fontSize: 17, fontWeight: 'bold' },
+  listeningSummaryLabel: { color: Colors.textSecondary, fontSize: 11, marginTop: 3 },
+  listeningSection: { marginTop: 14 },
+  listeningSectionTitle: { color: Colors.textMuted, fontSize: 12, fontWeight: '600', marginBottom: 8, textTransform: 'uppercase', letterSpacing: 0.5 },
+  listeningRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 7, gap: 10 },
+  listeningRank: { color: Colors.primaryLight, fontSize: 13, fontWeight: 'bold', width: 18 },
+  listeningSongInfo: { flex: 1 },
+  listeningName: { color: Colors.textPrimary, fontSize: 14, fontWeight: '500' },
+  listeningArtist: { color: Colors.textMuted, fontSize: 11, marginTop: 1 },
+  listeningValue: { color: Colors.textSecondary, fontSize: 12 },
+  listeningEmpty: { color: Colors.textMuted, fontSize: 12, lineHeight: 17, marginTop: 6 },
   rewardedContainer: { marginHorizontal: 20, marginTop: 20 },
   rewardedButton: { borderRadius: 14, overflow: 'hidden' },
   rewardedGradient: { flexDirection: 'row', alignItems: 'center', minHeight: 80, paddingVertical: 14, paddingHorizontal: 18, gap: 12 },

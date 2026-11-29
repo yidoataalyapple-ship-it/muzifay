@@ -174,7 +174,7 @@ const SettingsScreen = ({ navigation }) => {
           <Ionicons name="refresh-outline" size={20} color={Colors.primaryLight} />
           <Text style={styles.resetText}>Ayarları varsayılana döndür</Text>
         </TouchableOpacity>
-        <Text style={styles.version}>Müzifay 1.3.0</Text>
+        <Text style={styles.version}>Müzifay 1.4.0</Text>
       </ScrollView>
     </SafeAreaView>
   );
