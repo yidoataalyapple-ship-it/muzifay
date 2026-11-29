@@ -67,3 +67,24 @@ export const formatDuration = (seconds) => {
   const pad = (n) => String(n).padStart(2, '0');
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
 };
+
+// Bölüm ilerlemesi: { [episodeId]: { position, duration, updatedAt } } olarak saklanır.
+export const PODCAST_PROGRESS_KEY = 'muzifay.podcastProgress';
+const MIN_RESUME_SEC = 5;
+const END_MARGIN_SEC = 10;
+
+// Kaydedilmiş konum devam etmeye değer mi? (çok başta ya da bitmeye yakınsa hayır)
+export const resumePositionFor = (saved, durationSec) => {
+  const position = Number(saved?.position) || 0;
+  const duration = Number(durationSec) || 0;
+  if (position < MIN_RESUME_SEC) {return 0;}
+  if (duration > 0 && position > duration - END_MARGIN_SEC) {return 0;}
+  return position;
+};
+
+export const shouldSaveProgress = (positionSec, durationSec) => {
+  const position = Number(positionSec) || 0;
+  const duration = Number(durationSec) || 0;
+  if (position < MIN_RESUME_SEC) {return false;}
+  return !(duration > 0 && position > duration - END_MARGIN_SEC);
+};

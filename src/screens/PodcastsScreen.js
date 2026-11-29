@@ -14,7 +14,25 @@ import { Ionicons } from '@expo/vector-icons';
 import { Audio } from 'expo-av';
 import { useTheme } from '../context/SettingsContext';
 import GradientBackground from '../components/GradientBackground';
-import { fetchPodcastEpisodes, formatDuration, searchPodcasts } from '../services/podcasts';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  PODCAST_PROGRESS_KEY,
+  fetchPodcastEpisodes,
+  formatDuration,
+  resumePositionFor,
+  searchPodcasts,
+  shouldSaveProgress,
+} from '../services/podcasts';
+
+const readProgress = async () => {
+  try { return JSON.parse(await AsyncStorage.getItem(PODCAST_PROGRESS_KEY)) || {}; } catch { return {}; }
+};
+
+const writeProgress = async (episodeId, entry) => {
+  const all = await readProgress();
+  if (entry) {all[episodeId] = entry;} else {delete all[episodeId];}
+  await AsyncStorage.setItem(PODCAST_PROGRESS_KEY, JSON.stringify(all));
+};
 
 const QUICK_SEARCHES = ['Haber', 'Bilim', 'Tarih', 'Komedi'];
 
@@ -98,13 +116,15 @@ const PodcastsScreen = ({ navigation }) => {
     try {
       await unloadSound();
       setEpisode(item);
-      setPositionSec(0);
+      const saved = (await readProgress())[item.id];
+      const startSec = resumePositionFor(saved, item.durationSec);
+      setPositionSec(startSec);
       setDurationSec(item.durationSec || 0);
       setBuffering(true);
       await Audio.setAudioModeAsync({ playsInSilentModeIOS: true, staysActiveInBackground: true });
       const { sound } = await Audio.Sound.createAsync(
         { uri: item.url },
-        { shouldPlay: true },
+        { shouldPlay: true, positionMillis: startSec * 1000 },
         (status) => {
           if (!status.isLoaded) {
             if (status.error) {setError(`Bölüm çalınamadı: ${status.error}`);}
@@ -114,7 +134,14 @@ const PodcastsScreen = ({ navigation }) => {
           setPlaying(status.isPlaying);
           setPositionSec(Math.floor((status.positionMillis || 0) / 1000));
           if (status.durationMillis) {setDurationSec(Math.floor(status.durationMillis / 1000));}
-          if (status.didJustFinish) {setPlaying(false);}
+          const sec = Math.floor((status.positionMillis || 0) / 1000);
+          const total = status.durationMillis ? Math.floor(status.durationMillis / 1000) : item.durationSec || 0;
+          if (status.didJustFinish) {
+            setPlaying(false);
+            writeProgress(item.id, null).catch(() => {});
+          } else if (status.isPlaying && sec % 10 === 0 && shouldSaveProgress(sec, total)) {
+            writeProgress(item.id, { position: sec, duration: total, updatedAt: Date.now() }).catch(() => {});
+          }
         },
       );
       soundRef.current = sound;
