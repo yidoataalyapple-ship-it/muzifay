@@ -55,6 +55,14 @@ const LibraryScreen = ({ navigation }) => {
       onPress: () => navigation.navigate('RecentSongs'),
     },
     {
+      id: 'podcasts',
+      title: 'Podcastler',
+      description: 'Ara, dinle',
+      icon: 'mic',
+      gradient: ['#F59E0B', '#EF4444'],
+      onPress: () => navigation.navigate('Podcasts'),
+    },
+    {
       id: 'songs',
       title: 'Tüm Parçalar',
       description: `${songs.length + localSongs.length} parça`,

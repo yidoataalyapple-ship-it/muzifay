@@ -1,0 +1,313 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  ActivityIndicator,
+  Image,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
+import { Audio } from 'expo-av';
+import { useTheme } from '../context/SettingsContext';
+import GradientBackground from '../components/GradientBackground';
+import { fetchPodcastEpisodes, formatDuration, searchPodcasts } from '../services/podcasts';
+
+const QUICK_SEARCHES = ['Haber', 'Bilim', 'Tarih', 'Komedi'];
+
+const PodcastsScreen = ({ navigation }) => {
+  const { Colors } = useTheme();
+  const styles = React.useMemo(() => createStyles(Colors), [Colors]);
+
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState([]);
+  const [searching, setSearching] = useState(false);
+  const [error, setError] = useState('');
+  const [podcast, setPodcast] = useState(null);
+  const [episodes, setEpisodes] = useState([]);
+  const [loadingEpisodes, setLoadingEpisodes] = useState(false);
+
+  const [episode, setEpisode] = useState(null);
+  const [playing, setPlaying] = useState(false);
+  const [positionSec, setPositionSec] = useState(0);
+  const [durationSec, setDurationSec] = useState(0);
+  const [buffering, setBuffering] = useState(false);
+  const soundRef = useRef(null);
+  const searchTokenRef = useRef(0);
+
+  const unloadSound = async () => {
+    const sound = soundRef.current;
+    soundRef.current = null;
+    if (sound) {
+      try { await sound.unloadAsync(); } catch { /* Zaten kapanmış olabilir. */ }
+    }
+  };
+
+  useEffect(() => () => { unloadSound(); }, []);
+
+  const runSearch = async (text) => {
+    const clean = text.trim();
+    const token = ++searchTokenRef.current;
+    if (clean.length < 2) {
+      setResults([]);
+      setError('');
+      setSearching(false);
+      return;
+    }
+    setSearching(true);
+    setError('');
+    try {
+      const found = await searchPodcasts(clean);
+      if (token !== searchTokenRef.current) {return;}
+      setResults(found);
+      if (found.length === 0) {setError('Bu aramada podcast bulunamadı.');}
+    } catch (err) {
+      if (token !== searchTokenRef.current) {return;}
+      setResults([]);
+      setError(err.message || 'Arama yapılamadı.');
+    } finally {
+      if (token === searchTokenRef.current) {setSearching(false);}
+    }
+  };
+
+  const onQueryChange = (text) => {
+    setQuery(text);
+    runSearch(text);
+  };
+
+  const openPodcast = async (item) => {
+    setPodcast(item);
+    setEpisodes([]);
+    setError('');
+    setLoadingEpisodes(true);
+    try {
+      const list = await fetchPodcastEpisodes(item.collectionId);
+      setEpisodes(list);
+      if (list.length === 0) {setError('Bu podcast için bölüm bulunamadı.');}
+    } catch (err) {
+      setError(err.message || 'Bölümler yüklenemedi.');
+    } finally {
+      setLoadingEpisodes(false);
+    }
+  };
+
+  const playEpisode = async (item) => {
+    try {
+      await unloadSound();
+      setEpisode(item);
+      setPositionSec(0);
+      setDurationSec(item.durationSec || 0);
+      setBuffering(true);
+      await Audio.setAudioModeAsync({ playsInSilentModeIOS: true, staysActiveInBackground: true });
+      const { sound } = await Audio.Sound.createAsync(
+        { uri: item.url },
+        { shouldPlay: true },
+        (status) => {
+          if (!status.isLoaded) {
+            if (status.error) {setError(`Bölüm çalınamadı: ${status.error}`);}
+            return;
+          }
+          setBuffering(status.isBuffering && !status.isPlaying);
+          setPlaying(status.isPlaying);
+          setPositionSec(Math.floor((status.positionMillis || 0) / 1000));
+          if (status.durationMillis) {setDurationSec(Math.floor(status.durationMillis / 1000));}
+          if (status.didJustFinish) {setPlaying(false);}
+        },
+      );
+      soundRef.current = sound;
+      setBuffering(false);
+    } catch (err) {
+      setBuffering(false);
+      setPlaying(false);
+      setError(err.message || 'Bölüm çalınamadı.');
+    }
+  };
+
+  const togglePlay = async () => {
+    const sound = soundRef.current;
+    if (!sound) {return;}
+    if (playing) {await sound.pauseAsync();} else {await sound.playAsync();}
+  };
+
+  const skip = async (deltaSec) => {
+    const sound = soundRef.current;
+    if (!sound) {return;}
+    const target = Math.max(0, Math.min(durationSec || Infinity, positionSec + deltaSec));
+    await sound.setPositionAsync(target * 1000);
+  };
+
+  const renderEpisodePlayer = () => {
+    if (!episode) {return null;}
+    const progress = durationSec > 0 ? Math.min(1, positionSec / durationSec) : 0;
+    return (
+      <View style={styles.player}>
+        <Text style={styles.playerTitle} numberOfLines={1}>{episode.title}</Text>
+        <Text style={styles.playerMeta} numberOfLines={1}>{episode.podcastTitle || podcast?.title}</Text>
+        <View style={styles.progressTrack}>
+          <View style={[styles.progressFill, { width: `${progress * 100}%` }]} />
+        </View>
+        <View style={styles.timeRow}>
+          <Text style={styles.timeText}>{formatDuration(positionSec)}</Text>
+          <Text style={styles.timeText}>{formatDuration(durationSec)}</Text>
+        </View>
+        <View style={styles.controls}>
+          <TouchableOpacity onPress={() => skip(-15)} style={styles.controlBtn} accessibilityLabel="15 saniye geri">
+            <Ionicons name="play-back" size={26} color={Colors.textPrimary} />
+          </TouchableOpacity>
+          <TouchableOpacity onPress={togglePlay} style={styles.playBtn} accessibilityLabel={playing ? 'Duraklat' : 'Oynat'}>
+            {buffering
+              ? <ActivityIndicator color="#FFFFFF" />
+              : <Ionicons name={playing ? 'pause' : 'play'} size={30} color="#FFFFFF" />}
+          </TouchableOpacity>
+          <TouchableOpacity onPress={() => skip(15)} style={styles.controlBtn} accessibilityLabel="15 saniye ileri">
+            <Ionicons name="play-forward" size={26} color={Colors.textPrimary} />
+          </TouchableOpacity>
+        </View>
+      </View>
+    );
+  };
+
+  const renderPodcastResults = () => (
+    <>
+      {query.trim().length < 2 && (
+        <View style={styles.chipRow}>
+          {QUICK_SEARCHES.map((term) => (
+            <TouchableOpacity key={term} style={styles.chip} onPress={() => { setQuery(term); runSearch(term); }}>
+              <Text style={styles.chipText}>{term}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
+      {searching && <ActivityIndicator color={Colors.primary} style={styles.loader} />}
+      {!!error && !searching && <Text style={styles.errorText}>{error}</Text>}
+      {results.map((item) => (
+        <TouchableOpacity key={item.id} style={styles.row} onPress={() => openPodcast(item)} activeOpacity={0.8}>
+          {item.artwork
+            ? <Image source={{ uri: item.artwork }} style={styles.artwork} />
+            : <View style={[styles.artwork, styles.artworkFallback]}><Ionicons name="mic" size={24} color="#FFFFFF" /></View>}
+          <View style={styles.rowInfo}>
+            <Text style={styles.rowTitle} numberOfLines={1}>{item.title}</Text>
+            <Text style={styles.rowSub} numberOfLines={1}>{item.author}</Text>
+          </View>
+          <Ionicons name="chevron-forward" size={20} color={Colors.textSecondary} />
+        </TouchableOpacity>
+      ))}
+    </>
+  );
+
+  const renderEpisodes = () => (
+    <>
+      <TouchableOpacity style={styles.backRow} onPress={() => { setPodcast(null); setEpisodes([]); setError(''); }}>
+        <Ionicons name="arrow-back" size={20} color={Colors.primary} />
+        <Text style={styles.backText}>Sonuçlara dön</Text>
+      </TouchableOpacity>
+      <Text style={styles.podcastHeading} numberOfLines={2}>{podcast.title}</Text>
+      <Text style={styles.rowSub}>{podcast.author}</Text>
+      {loadingEpisodes && <ActivityIndicator color={Colors.primary} style={styles.loader} />}
+      {!!error && !loadingEpisodes && <Text style={styles.errorText}>{error}</Text>}
+      {episodes.map((item) => {
+        const active = episode?.id === item.id;
+        return (
+          <TouchableOpacity
+            key={item.id}
+            style={[styles.row, active && styles.rowActive]}
+            onPress={() => playEpisode(item)}
+            activeOpacity={0.8}
+          >
+            <Ionicons name={active && playing ? 'volume-high' : 'play-circle'} size={30} color={Colors.primary} />
+            <View style={styles.rowInfo}>
+              <Text style={styles.rowTitle} numberOfLines={2}>{item.title}</Text>
+              <Text style={styles.rowSub} numberOfLines={1}>
+                {[item.releaseDate, item.durationSec ? formatDuration(item.durationSec) : null].filter(Boolean).join(' · ')}
+              </Text>
+            </View>
+          </TouchableOpacity>
+        );
+      })}
+    </>
+  );
+
+  return (
+    <GradientBackground>
+      <SafeAreaView style={styles.container} edges={['top']}>
+        <View style={styles.header}>
+          <TouchableOpacity onPress={() => navigation.goBack()} style={styles.iconBtn} accessibilityLabel="Geri">
+            <Ionicons name="chevron-back" size={26} color={Colors.textPrimary} />
+          </TouchableOpacity>
+          <Text style={styles.title}>Podcastler</Text>
+          <View style={styles.iconBtn} />
+        </View>
+
+        {!podcast && (
+          <View style={styles.searchBox}>
+            <Ionicons name="search" size={18} color={Colors.textSecondary} />
+            <TextInput
+              style={styles.searchInput}
+              value={query}
+              onChangeText={onQueryChange}
+              placeholder="Podcast ara"
+              placeholderTextColor={Colors.textMuted}
+              returnKeyType="search"
+              autoCorrect={false}
+            />
+          </View>
+        )}
+
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          {podcast ? renderEpisodes() : renderPodcastResults()}
+        </ScrollView>
+
+        {renderEpisodePlayer()}
+      </SafeAreaView>
+    </GradientBackground>
+  );
+};
+
+const createStyles = (Colors) => StyleSheet.create({
+  container: { flex: 1 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 8 },
+  iconBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  title: { color: Colors.textPrimary, fontSize: 20, fontWeight: 'bold' },
+  searchBox: {
+    flexDirection: 'row', alignItems: 'center', marginHorizontal: 16, marginBottom: 8,
+    backgroundColor: Colors.surface, borderRadius: 12, paddingHorizontal: 12, height: 44,
+  },
+  searchInput: { flex: 1, color: Colors.textPrimary, marginLeft: 8, fontSize: 16 },
+  content: { paddingHorizontal: 16, paddingBottom: 180 },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 8 },
+  chip: { backgroundColor: Colors.surface, borderRadius: 16, paddingHorizontal: 14, paddingVertical: 8, marginRight: 8, marginBottom: 8 },
+  chipText: { color: Colors.textPrimary, fontWeight: '600' },
+  loader: { marginVertical: 16 },
+  errorText: { color: Colors.textSecondary, textAlign: 'center', marginVertical: 16 },
+  row: {
+    flexDirection: 'row', alignItems: 'center', paddingVertical: 10, paddingHorizontal: 8,
+    borderRadius: 12, marginTop: 6,
+  },
+  rowActive: { backgroundColor: Colors.surfaceHighlight },
+  artwork: { width: 56, height: 56, borderRadius: 8, marginRight: 12 },
+  artworkFallback: { backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
+  rowInfo: { flex: 1, marginLeft: 8, marginRight: 8 },
+  rowTitle: { color: Colors.textPrimary, fontSize: 15, fontWeight: '600' },
+  rowSub: { color: Colors.textSecondary, fontSize: 13, marginTop: 2 },
+  backRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10 },
+  backText: { color: Colors.primary, fontWeight: '600', marginLeft: 4 },
+  podcastHeading: { color: Colors.textPrimary, fontSize: 20, fontWeight: 'bold', marginTop: 4 },
+  player: {
+    position: 'absolute', left: 12, right: 12, bottom: 78, padding: 14,
+    backgroundColor: Colors.surfaceHighlight, borderRadius: 16,
+  },
+  playerTitle: { color: Colors.textPrimary, fontWeight: 'bold', fontSize: 15 },
+  playerMeta: { color: Colors.textSecondary, fontSize: 12, marginTop: 2 },
+  progressTrack: { height: 4, backgroundColor: Colors.divider, borderRadius: 2, marginTop: 10, overflow: 'hidden' },
+  progressFill: { height: 4, backgroundColor: Colors.primary },
+  timeRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 4 },
+  timeText: { color: Colors.textSecondary, fontSize: 11 },
+  controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 6 },
+  controlBtn: { padding: 10, marginHorizontal: 16 },
+  playBtn: { width: 56, height: 56, borderRadius: 28, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
+});
+
+export default PodcastsScreen;

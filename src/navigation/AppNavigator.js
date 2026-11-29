@@ -15,6 +15,7 @@ import LikedSongsScreen from '../screens/LikedSongsScreen';
 import RecentSongsScreen from '../screens/RecentSongsScreen';
 import PlaylistDetailScreen from '../screens/PlaylistDetailScreen';
 import SettingsScreen from '../screens/SettingsScreen';
+import PodcastsScreen from '../screens/PodcastsScreen';
 import MiniPlayer from '../components/MiniPlayer';
 import AdBanner from '../components/AdBanner';
 
@@ -112,6 +113,7 @@ const AppNavigator = () => {
         <Stack.Screen name="RecentSongs" component={RecentSongsScreen} options={{ animationEnabled: true }} />
         <Stack.Screen name="PlaylistDetail" component={PlaylistDetailScreen} options={{ animationEnabled: true }} />
         <Stack.Screen name="Settings" component={SettingsScreen} options={{ animationEnabled: true }} />
+        <Stack.Screen name="Podcasts" component={PodcastsScreen} options={{ animationEnabled: true }} />
       </Stack.Navigator>
     </NavigationContainer>
   );
