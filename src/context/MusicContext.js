@@ -12,6 +12,7 @@ import * as FileSystem from 'expo-file-system';
 import * as Network from 'expo-network';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getQueueThroughCurrent, insertSongNext } from '../utils/queue';
+import { createDownloadQueue } from '../utils/downloadQueue';
 import { useSettings } from './SettingsContext';
 
 const MusicContext = createContext({});
@@ -111,6 +112,7 @@ export const MusicProvider = ({ children }) => {
   const positionRef = useRef(0);
   const settingsRef = useRef(settings);
   const downloadTasksRef = useRef(new Map());
+  const downloadQueueRef = useRef(createDownloadQueue({ concurrency: 1 }));
 
   useEffect(() => { settingsRef.current = settings; }, [settings]);
 
@@ -580,7 +582,7 @@ export const MusicProvider = ({ children }) => {
     return imported;
   }, [songs]);
 
-  const downloadSong = useCallback(async (song) => {
+  const runDownload = useCallback(async (song) => {
     const sourceUrl = song?.url;
     if (!sourceUrl || !/^https?:\/\//i.test(sourceUrl)) {
       throw new Error('İndirilecek geçerli bir internet ses bağlantısı bulunamadı.');
@@ -653,7 +655,14 @@ export const MusicProvider = ({ children }) => {
     }
   }, [ensureNetworkAllowed, songs]);
 
+  // İndirmeler sıraya girer; aynı anda tek indirme çalışır, kalanlar 'sırada' bekler.
+  const downloadSong = useCallback(
+    (song) => downloadQueueRef.current.add(song.id, () => runDownload(song)),
+    [runDownload],
+  );
+
   const cancelDownload = useCallback(async (songId) => {
+    if (downloadQueueRef.current.cancelQueued(songId)) {return true;}
     const task = downloadTasksRef.current.get(songId);
     if (!task) {return false;}
     await task.cancelAsync();
