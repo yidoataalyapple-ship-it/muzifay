@@ -1,0 +1,69 @@
+const cleanText = (value, fallback = '') => (
+  typeof value === 'string' && value.trim() ? value.trim() : fallback
+);
+
+const isHttpUrl = (value) => /^https?:\/\/[^\s]+$/i.test(String(value || '').trim());
+
+const largerArtwork = (url) => (url ? String(url).replace('100x100', '600x600') : null);
+
+export const normalizePodcast = (item) => {
+  if (!item?.collectionId || !item?.collectionName) {return null;}
+  return {
+    id: `podcast-${item.collectionId}`,
+    collectionId: item.collectionId,
+    title: cleanText(item.collectionName, 'Adsız podcast'),
+    author: cleanText(item.artistName, 'Bilinmeyen yayıncı'),
+    artwork: largerArtwork(item.artworkUrl600 || item.artworkUrl100),
+    genre: cleanText(item.primaryGenreName, 'Podcast'),
+    feedUrl: isHttpUrl(item.feedUrl) ? item.feedUrl : null,
+    episodeCount: Number.isFinite(item.trackCount) ? item.trackCount : null,
+  };
+};
+
+export const normalizeEpisode = (item) => {
+  if (item?.kind !== 'podcast-episode' || !isHttpUrl(item.episodeUrl)) {return null;}
+  const trackId = item.trackId ?? item.episodeGuid ?? item.episodeUrl;
+  const millis = Number(item.trackTimeMillis);
+  return {
+    id: `episode-${trackId}`,
+    title: cleanText(item.trackName, 'Adsız bölüm'),
+    description: cleanText(item.shortDescription || item.description, ''),
+    releaseDate: item.releaseDate ? String(item.releaseDate).slice(0, 10) : null,
+    durationSec: Number.isFinite(millis) && millis > 0 ? Math.round(millis / 1000) : 0,
+    url: item.episodeUrl.trim(),
+    artwork: largerArtwork(item.artworkUrl600 || item.artworkUrl160 || item.artworkUrl100),
+    podcastTitle: cleanText(item.collectionName, ''),
+  };
+};
+
+const fetchJson = async (endpoint, signal) => {
+  const response = await fetch(endpoint, { signal, headers: { Accept: 'application/json' } });
+  if (!response.ok) {throw new Error(`Podcast servisi şu anda kullanılamıyor (${response.status}).`);}
+  const payload = await response.json();
+  if (!Array.isArray(payload?.results)) {throw new Error('Podcast servisinden geçersiz bir yanıt alındı.');}
+  return payload.results;
+};
+
+export const searchPodcasts = async (query, signal) => {
+  const cleanQuery = cleanText(query);
+  if (cleanQuery.length < 2) {return [];}
+  const endpoint = `https://itunes.apple.com/search?term=${encodeURIComponent(cleanQuery)}&media=podcast&entity=podcast&country=TR&limit=25`;
+  const results = await fetchJson(endpoint, signal);
+  return results.map(normalizePodcast).filter(Boolean);
+};
+
+export const fetchPodcastEpisodes = async (collectionId, signal) => {
+  if (!collectionId) {return [];}
+  const endpoint = `https://itunes.apple.com/lookup?id=${encodeURIComponent(collectionId)}&entity=podcastEpisode&country=TR&limit=100`;
+  const results = await fetchJson(endpoint, signal);
+  return results.map(normalizeEpisode).filter(Boolean);
+};
+
+export const formatDuration = (seconds) => {
+  const total = Math.max(0, Math.round(Number(seconds) || 0));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const pad = (n) => String(n).padStart(2, '0');
+  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+};
