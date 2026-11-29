@@ -15,7 +15,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme } from '../context/SettingsContext';
+import { Share } from 'react-native';
 import { useMusic } from '../context/MusicContext';
+import { buildPlaylistExport } from '../utils/playlistTransfer';
 import GradientBackground from '../components/GradientBackground';
 import SongListItem from '../components/SongListItem';
 
@@ -96,10 +98,21 @@ const PlaylistDetailScreen = ({ navigation, route }) => {
           <TouchableOpacity style={styles.iconButton} onPress={() => navigation.goBack()}>
             <Ionicons name="chevron-back" size={28} color={Colors.textPrimary} />
           </TouchableOpacity>
-          <TouchableOpacity style={styles.addHeaderButton} onPress={() => setPickerVisible(true)}>
-            <Ionicons name="add" size={24} color={Colors.textPrimary} />
-            <Text style={styles.addHeaderText}>Parça ekle</Text>
-          </TouchableOpacity>
+          <View style={styles.headerActions}>
+            {playlist ? (
+              <TouchableOpacity
+                style={styles.addHeaderButton}
+                onPress={() => Share.share({ title: playlist.title, message: buildPlaylistExport(playlist) }).catch(() => {})}
+                accessibilityLabel="Çalma listesini dışa aktar"
+              >
+                <Ionicons name="share-outline" size={22} color={Colors.textPrimary} />
+              </TouchableOpacity>
+            ) : null}
+            <TouchableOpacity style={styles.addHeaderButton} onPress={() => setPickerVisible(true)}>
+              <Ionicons name="add" size={24} color={Colors.textPrimary} />
+              <Text style={styles.addHeaderText}>Parça ekle</Text>
+            </TouchableOpacity>
+          </View>
         </View>
 
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
@@ -224,6 +237,7 @@ const createStyles = (Colors) => StyleSheet.create({
   container: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 12 },
   iconButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  headerActions: { flexDirection: 'row' },
   addHeaderButton: { minHeight: 44, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, gap: 4 },
   addHeaderText: { color: Colors.textPrimary, fontSize: 14, fontWeight: '600' },
   content: { paddingBottom: 30 },
