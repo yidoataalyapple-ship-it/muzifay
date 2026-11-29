@@ -21,6 +21,7 @@ import {
   fetchPodcastEpisodes,
   formatDuration,
   isFollowingPodcast,
+  nextPlaybackRate,
   resumePositionFor,
   searchPodcasts,
   shouldSaveProgress,
@@ -65,6 +66,7 @@ const PodcastsScreen = ({ navigation }) => {
   const [positionSec, setPositionSec] = useState(0);
   const [durationSec, setDurationSec] = useState(0);
   const [buffering, setBuffering] = useState(false);
+  const [rate, setRate] = useState(1);
   const soundRef = useRef(null);
   const searchTokenRef = useRef(0);
 
@@ -149,7 +151,7 @@ const PodcastsScreen = ({ navigation }) => {
       await Audio.setAudioModeAsync({ playsInSilentModeIOS: true, staysActiveInBackground: true });
       const { sound } = await Audio.Sound.createAsync(
         { uri: item.url },
-        { shouldPlay: true, positionMillis: startSec * 1000 },
+        { shouldPlay: true, positionMillis: startSec * 1000, rate },
         (status) => {
           if (!status.isLoaded) {
             if (status.error) {setError(`Bölüm çalınamadı: ${status.error}`);}
@@ -182,6 +184,15 @@ const PodcastsScreen = ({ navigation }) => {
     const sound = soundRef.current;
     if (!sound) {return;}
     if (playing) {await sound.pauseAsync();} else {await sound.playAsync();}
+  };
+
+  const cycleRate = async () => {
+    const next = nextPlaybackRate(rate);
+    setRate(next);
+    const sound = soundRef.current;
+    if (sound) {
+      try { await sound.setRateAsync(next, true); } catch { /* Ses hazir olmayabilir; hiz yeni bolumde uygulanir. */ }
+    }
   };
 
   const skip = async (deltaSec) => {
@@ -218,6 +229,9 @@ const PodcastsScreen = ({ navigation }) => {
             <Ionicons name="play-forward" size={26} color={Colors.textPrimary} />
           </TouchableOpacity>
         </View>
+        <TouchableOpacity onPress={cycleRate} style={styles.rateBtn} accessibilityLabel={`Oynatma hızı ${rate}x, değiştirmek için dokun`}>
+          <Text style={styles.rateText}>{rate}x</Text>
+        </TouchableOpacity>
       </View>
     );
   };
@@ -401,6 +415,11 @@ const createStyles = (Colors) => StyleSheet.create({
   controls: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 6 },
   controlBtn: { padding: 10, marginHorizontal: 16 },
   playBtn: { width: 56, height: 56, borderRadius: 28, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center' },
+  rateBtn: {
+    alignSelf: 'center', marginTop: 4, paddingHorizontal: 12, paddingVertical: 4,
+    borderRadius: 12, borderWidth: 1, borderColor: Colors.divider,
+  },
+  rateText: { color: Colors.textSecondary, fontSize: 12, fontWeight: '700' },
 });
 
 export default PodcastsScreen;
