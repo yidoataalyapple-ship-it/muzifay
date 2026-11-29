@@ -16,12 +16,15 @@ import { useTheme } from '../context/SettingsContext';
 import GradientBackground from '../components/GradientBackground';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
+  PODCAST_FOLLOWS_KEY,
   PODCAST_PROGRESS_KEY,
   fetchPodcastEpisodes,
   formatDuration,
+  isFollowingPodcast,
   resumePositionFor,
   searchPodcasts,
   shouldSaveProgress,
+  toggleFollowPodcast,
 } from '../services/podcasts';
 
 const readProgress = async () => {
@@ -32,6 +35,14 @@ const writeProgress = async (episodeId, entry) => {
   const all = await readProgress();
   if (entry) {all[episodeId] = entry;} else {delete all[episodeId];}
   await AsyncStorage.setItem(PODCAST_PROGRESS_KEY, JSON.stringify(all));
+};
+
+const readFollows = async () => {
+  try { return JSON.parse(await AsyncStorage.getItem(PODCAST_FOLLOWS_KEY)) || []; } catch { return []; }
+};
+
+const writeFollows = async (follows) => {
+  await AsyncStorage.setItem(PODCAST_FOLLOWS_KEY, JSON.stringify(follows));
 };
 
 const QUICK_SEARCHES = ['Haber', 'Bilim', 'Tarih', 'Komedi'];
@@ -48,6 +59,7 @@ const PodcastsScreen = ({ navigation }) => {
   const [episodes, setEpisodes] = useState([]);
   const [loadingEpisodes, setLoadingEpisodes] = useState(false);
 
+  const [follows, setFollows] = useState([]);
   const [episode, setEpisode] = useState(null);
   const [playing, setPlaying] = useState(false);
   const [positionSec, setPositionSec] = useState(0);
@@ -65,6 +77,19 @@ const PodcastsScreen = ({ navigation }) => {
   };
 
   useEffect(() => () => { unloadSound(); }, []);
+
+  useEffect(() => {
+    let active = true;
+    readFollows().then((list) => { if (active) {setFollows(Array.isArray(list) ? list : []);} }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+
+  const toggleFollow = async () => {
+    if (!podcast) {return;}
+    const next = toggleFollowPodcast(follows, podcast);
+    setFollows(next);
+    try { await writeFollows(next); } catch { /* Takip listesi kaydedilemedi; bellekte tutulur. */ }
+  };
 
   const runSearch = async (text) => {
     const clean = text.trim();
@@ -210,6 +235,33 @@ const PodcastsScreen = ({ navigation }) => {
       )}
       {searching && <ActivityIndicator color={Colors.primary} style={styles.loader} />}
       {!!error && !searching && <Text style={styles.errorText}>{error}</Text>}
+      {follows.length > 0 && (
+        <View style={styles.followSection}>
+          <Text style={styles.sectionTitle}>Takip Edilenler</Text>
+          {follows.map((item) => (
+            <TouchableOpacity key={item.id} style={styles.row} onPress={() => openPodcast(item)} activeOpacity={0.8}>
+              {item.artwork
+                ? <Image source={{ uri: item.artwork }} style={styles.artwork} />
+                : <View style={[styles.artwork, styles.artworkFallback]}><Ionicons name="mic" size={24} color="#FFFFFF" /></View>}
+              <View style={styles.rowInfo}>
+                <Text style={styles.rowTitle} numberOfLines={1}>{item.title}</Text>
+                <Text style={styles.rowSub} numberOfLines={1}>{item.author}</Text>
+              </View>
+              <TouchableOpacity
+                onPress={() => {
+                  const next = toggleFollowPodcast(follows, item);
+                  setFollows(next);
+                  writeFollows(next).catch(() => {});
+                }}
+                style={styles.unfollowBtn}
+                accessibilityLabel={`${item.title} takibini bırak`}
+              >
+                <Ionicons name="close-circle" size={22} color={Colors.textSecondary} />
+              </TouchableOpacity>
+            </TouchableOpacity>
+          ))}
+        </View>
+      )}
       {results.map((item) => (
         <TouchableOpacity key={item.id} style={styles.row} onPress={() => openPodcast(item)} activeOpacity={0.8}>
           {item.artwork
@@ -233,6 +285,12 @@ const PodcastsScreen = ({ navigation }) => {
       </TouchableOpacity>
       <Text style={styles.podcastHeading} numberOfLines={2}>{podcast.title}</Text>
       <Text style={styles.rowSub}>{podcast.author}</Text>
+      <TouchableOpacity style={styles.followToggle} onPress={toggleFollow} activeOpacity={0.8}>
+        <Ionicons name={isFollowingPodcast(follows, podcast.collectionId) ? 'bookmark' : 'bookmark-outline'} size={16} color={Colors.primary} />
+        <Text style={styles.followToggleText}>
+          {isFollowingPodcast(follows, podcast.collectionId) ? 'Takibi Bırak' : 'Takip Et'}
+        </Text>
+      </TouchableOpacity>
       {loadingEpisodes && <ActivityIndicator color={Colors.primary} style={styles.loader} />}
       {!!error && !loadingEpisodes && <Text style={styles.errorText}>{error}</Text>}
       {episodes.map((item) => {
@@ -321,6 +379,14 @@ const createStyles = (Colors) => StyleSheet.create({
   rowSub: { color: Colors.textSecondary, fontSize: 13, marginTop: 2 },
   backRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10 },
   backText: { color: Colors.primary, fontWeight: '600', marginLeft: 4 },
+  followSection: { marginTop: 4 },
+  sectionTitle: { color: Colors.textSecondary, fontSize: 13, fontWeight: '700', marginTop: 10, marginBottom: 2, textTransform: 'uppercase', letterSpacing: 0.5 },
+  unfollowBtn: { padding: 6 },
+  followToggle: {
+    flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start',
+    backgroundColor: Colors.surface, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6, marginTop: 8,
+  },
+  followToggleText: { color: Colors.primary, fontWeight: '700', fontSize: 13, marginLeft: 4 },
   podcastHeading: { color: Colors.textPrimary, fontSize: 20, fontWeight: 'bold', marginTop: 4 },
   player: {
     position: 'absolute', left: 12, right: 12, bottom: 78, padding: 14,

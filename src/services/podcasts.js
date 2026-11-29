@@ -88,3 +88,41 @@ export const shouldSaveProgress = (positionSec, durationSec) => {
   if (position < MIN_RESUME_SEC) {return false;}
   return !(duration > 0 && position > duration - END_MARGIN_SEC);
 };
+
+// Takip edilen podcastler: normalize edilmiş podcast kayıtlarından oluşan dizi olarak saklanır.
+export const PODCAST_FOLLOWS_KEY = 'muzifay.podcastFollows';
+
+// Takip edilecek podcastin saklanan kaydına indirger (eski/şişkin alanları atar).
+export const compactFollow = (podcast) => ({
+  id: podcast.id,
+  collectionId: podcast.collectionId,
+  title: cleanText(podcast.title, 'Adsız podcast'),
+  author: cleanText(podcast.author, 'Bilinmeyen yayıncı'),
+  artwork: podcast.artwork || null,
+  genre: cleanText(podcast.genre, 'Podcast'),
+  episodeCount: Number.isFinite(podcast.episodeCount) ? podcast.episodeCount : null,
+  followedAt: Date.now(),
+});
+
+export const isFollowingPodcast = (follows, collectionId) => (
+  Array.isArray(follows) && follows.some((item) => item?.collectionId === collectionId)
+);
+
+// Takipteyse çıkarır, değilse başa ekler; her zaman yeni dizi döndürür (state'i doğrudan değiştirmez).
+export const toggleFollowPodcast = (follows, podcast) => {
+  const list = Array.isArray(follows) ? follows : [];
+  if (!podcast?.collectionId) {return list.slice();}
+  if (isFollowingPodcast(list, podcast.collectionId)) {
+    return list.filter((item) => item?.collectionId !== podcast.collectionId);
+  }
+  return [compactFollow(podcast), ...list].slice(0, 50);
+};
+
+// Oynatıcı hız seçenekleri: mevcut hızdan bir sonrakine döner.
+export const PLAYBACK_RATES = [0.75, 1, 1.25, 1.5, 2];
+
+export const nextPlaybackRate = (current) => {
+  const index = PLAYBACK_RATES.indexOf(Number(current));
+  if (index === -1) {return 1;}
+  return PLAYBACK_RATES[(index + 1) % PLAYBACK_RATES.length];
+};
