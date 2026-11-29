@@ -15,6 +15,7 @@ import SongListItem from '../components/SongListItem';
 import AlbumCard from '../components/AlbumCard';
 import GradientBackground from '../components/GradientBackground';
 import Animated, { FadeInUp, FadeIn } from 'react-native-reanimated';
+import { recommendSongs } from '../utils/recommendations';
 
 const HomeScreen = ({ navigation }) => {
   const { Colors, Gradients } = useTheme();
@@ -24,6 +25,12 @@ const HomeScreen = ({ navigation }) => {
   const recentSongsList = recentSongs.length ? recentSongs.slice(0, 6) : songs.slice(0, 6);
   const popularSongs = useMemo(() => [...songs].sort(() => Math.random() - 0.5).slice(0, 5), [songs]);
   const likedSongsList = getLikedSongsList();
+  const suggestions = useMemo(() => recommendSongs({
+    songs,
+    likedIds: likedSongsList.map((song) => song.id),
+    recentIds: recentSongs.map((song) => song.id),
+    limit: 8,
+  }), [songs, likedSongsList, recentSongs]);
 
   const greeting = () => {
     const hour = new Date().getHours();
@@ -174,6 +181,17 @@ const HomeScreen = ({ navigation }) => {
                   index={index + 1}
                   queue={likedSongsList}
                 />
+              ))}
+            </Animated.View>
+          )}
+
+          {suggestions.length > 0 && (
+            <Animated.View entering={FadeInUp.delay(320)} style={styles.section}>
+              <View style={styles.sectionHeader}>
+                <Text style={styles.sectionTitle}>Sana Özel</Text>
+              </View>
+              {suggestions.map((song, index) => (
+                <SongListItem key={song.id} song={song} index={index + 1} queue={suggestions} />
               ))}
             </Animated.View>
           )}
