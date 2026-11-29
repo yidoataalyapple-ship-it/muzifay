@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Dimensions,
   FlatList,
@@ -22,6 +23,7 @@ import Animated, { FadeIn, FadeInUp } from 'react-native-reanimated';
 import { useTheme } from '../context/SettingsContext';
 import { PLAYBACK_RATES, useMusic } from '../context/MusicContext';
 import PlayerControls from '../components/PlayerControls';
+import { activeLyricIndex, fetchLyrics } from '../services/lyrics';
 import GradientBackground from '../components/GradientBackground';
 
 const { width } = Dimensions.get('window');
@@ -58,6 +60,34 @@ const PlayerScreen = () => {
   const [speedVisible, setSpeedVisible] = useState(false);
   const [optionsVisible, setOptionsVisible] = useState(false);
   const [seekPreview, setSeekPreview] = useState(null);
+  const [lyricsOpen, setLyricsOpen] = useState(false);
+  const [lyrics, setLyrics] = useState(null); // { synced, plain } | null
+  const [lyricsState, setLyricsState] = useState('idle'); // idle | loading | ready | none | error
+
+  // Şarkı değişince önceki sözleri sıfırla.
+  useEffect(() => {
+    setLyrics(null);
+    setLyricsState('idle');
+  }, [currentSong?.id]);
+
+  // Sözler açıkken, parça başına bir kez yükle.
+  useEffect(() => {
+    if (!lyricsOpen || !currentSong) {return undefined;}
+    const controller = new AbortController();
+    setLyricsState('loading');
+    fetchLyrics(currentSong, controller.signal)
+      .then((result) => {
+        setLyrics(result);
+        setLyricsState(result ? 'ready' : 'none');
+      })
+      .catch((error) => {
+        if (error.name === 'AbortError') {return;}
+        setLyricsState('error');
+      });
+    return () => controller.abort();
+  }, [lyricsOpen, currentSong]);
+
+  const activeLyric = lyrics?.synced?.length ? activeLyricIndex(lyrics.synced, position) : -1;
   const [now, setNow] = useState(Date.now());
 
   useEffect(() => {
@@ -207,6 +237,22 @@ const PlayerScreen = () => {
             <PlayerControls size="large" />
           </Animated.View>
 
+          {lyricsOpen && (
+            <View style={styles.lyricsBox}>
+              {lyricsState === 'loading' && <ActivityIndicator color={Colors.primary} />}
+              {lyricsState === 'none' && <Text style={styles.lyricsEmpty}>Bu parça için şarkı sözü bulunamadı.</Text>}
+              {lyricsState === 'error' && <Text style={styles.lyricsEmpty}>Şarkı sözleri yüklenemedi.</Text>}
+              {lyricsState === 'ready' && lyrics?.synced?.length > 0 && lyrics.synced.map((line, index) => (
+                <Text key={`${index}-${line.time}`} style={[styles.lyricLine, index === activeLyric && styles.lyricActive]}>
+                  {line.text}
+                </Text>
+              ))}
+              {lyricsState === 'ready' && !lyrics?.synced?.length && lyrics?.plain?.map((text, index) => (
+                <Text key={index} style={styles.lyricLine}>{text}</Text>
+              ))}
+            </View>
+          )}
+
           <View style={styles.footerButtons}>
             <TouchableOpacity style={styles.footerButton} onPress={handleShare}>
               <Ionicons name="share-outline" size={22} color={Colors.textSecondary} />
@@ -215,6 +261,10 @@ const PlayerScreen = () => {
             <TouchableOpacity style={styles.footerButton} onPress={() => setQueueVisible(true)}>
               <Ionicons name="list-outline" size={22} color={Colors.textSecondary} />
               <Text style={styles.footerText}>Kuyruk</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.footerButton} onPress={() => setLyricsOpen((open) => !open)} accessibilityLabel="Şarkı sözlerini göster">
+              <Ionicons name="text-outline" size={22} color={lyricsOpen ? Colors.primary : Colors.textSecondary} />
+              <Text style={[styles.footerText, lyricsOpen && styles.activeFooterText]}>Sözler</Text>
             </TouchableOpacity>
             <TouchableOpacity style={styles.footerButton} onPress={() => setTimerVisible(true)}>
               <View style={styles.timerIcon}>
@@ -427,6 +477,10 @@ const createStyles = (Colors) => StyleSheet.create({
   footerButtons: { flexDirection: 'row', justifyContent: 'center', gap: 18, paddingTop: 8 },
   footerButton: { minWidth: 64, minHeight: 52, alignItems: 'center', justifyContent: 'center', gap: 5 },
   footerText: { color: Colors.textSecondary, fontSize: 11 },
+  lyricsBox: { marginHorizontal: 20, marginTop: 12, padding: 16, borderRadius: 16, backgroundColor: Colors.surface, minHeight: 120, alignItems: 'center' },
+  lyricsEmpty: { color: Colors.textSecondary, textAlign: 'center' },
+  lyricLine: { color: Colors.textSecondary, fontSize: 15, textAlign: 'center', paddingVertical: 5 },
+  lyricActive: { color: Colors.textPrimary, fontWeight: 'bold', fontSize: 17 },
   activeFooterText: { color: Colors.primary },
   timerIcon: { position: 'relative' },
   timerDot: { position: 'absolute', right: -3, top: -2, width: 6, height: 6, borderRadius: 3, backgroundColor: Colors.primary },
