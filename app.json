@@ -58,7 +58,8 @@
           "backgroundColor": "#0F0B1E"
         }
       ],
-      "expo-status-bar"
+      "expo-status-bar",
+      "./plugins/withR8DontWarn"
     ]
   }
 }

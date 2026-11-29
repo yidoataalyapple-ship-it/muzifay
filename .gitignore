@@ -16,3 +16,6 @@ google-service-account.json
 ios/
 *.log
 .DS_Store
+
+# Expo prebuild (managed workflow)
+android/
