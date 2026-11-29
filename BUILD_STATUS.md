@@ -1,6 +1,33 @@
 # Build Status
 
-## Son Durum (2026-11-29)
+## Son Durum (2026-11-30)
+
+✅ **Müzifay 1.4.0 Android preview APK derlemesi başarıyla tamamlandı (Expo SDK 58).**
+
+- **EAS Build ID:** `905e294e-c49f-44c1-a449-b6bdb92e1fe9`
+- **Kaynak commit:** `b442b84`
+- **Derleme hesabı:** `ismaildomaltan` hesabının aylık ücretsiz Android kotası dolduğu için build, aynı kullanıcının ikinci hesabı `muzifay-1` altında geçici proje `@muzifay-1/muzifay-build` üzerinden alındı. Repo config'i (`owner: ismaildomaltan`) aynen korunuyor; kota yenilenince (her ay başı) normal projeden derlenebilir.
+- **APK boyutu:** yaklaşık 97 MB
+- **APK SHA-256:** `6af46d7f5cf72ad33ff1c3513a3c58cc795fbbf3b6734d720df952a3ce29494e`
+- **APK:** [EAS artifact indirme bağlantısı](https://expo.dev/artifacts/eas/dB4LATMJf3eRa-7_GRxgTNWSWvTeLmtXY4x0f4JR8ks.apk)
+
+### SDK 50 → 58 geçişinde düzeltilen derleme hataları
+
+1. `babel.config.js`: `react-native-reanimated/plugin` → `react-native-worklets/plugin` (Reanimated 4'te eski yol kaldırıldı; JS paketleme adımı düştürüyordu).
+2. `app.json`: `compileSdkVersion 34 / targetSdkVersion 34` sabitlemesi kaldırıldı; SDK 58 varsayılanları (compileSdk 37 / targetSdk 36) kullanılıyor.
+3. `app.json`: kök `splash` alanı artık şema dışı; `expo-splash-screen` plugin ayarına taşındı.
+4. `expo-file-system`: eski API (`makeDirectoryAsync`, `createDownloadResumable` vb.) ana export'tan kaldırıldı; `expo-file-system/legacy` importuna geçildi.
+5. `react-native-google-mobile-ads` 14 → 17.4.0 (RN 0.86+ gereksinimi).
+6. R8: expo-av'ın SDK 58 `expo-modules-core`'unda bulunmayan sınıfları (`KeepAwakeManager`, `AnyTypeProvider`, `LazyKType`) `-dontwarn` kurallarıyla geçildi (`plugins/withR8DontWarn`).
+
+### 1.4.0 ile eklenenler
+
+- Dinleme istatistikleri: parça/sanatçı bazlı çalma sayacı ve süre toplayıcı, Profil ekranında özet kartı
+- Sürüm 1.3.0 → 1.4.0
+
+---
+
+## 1.3.0 (2026-11-29)
 
 ✅ **Müzifay 1.3.0 Android preview APK derlemesi başarıyla tamamlandı.**
 
