@@ -62,7 +62,11 @@
           "androidAppId": "ca-app-pub-4492429510539065~4639555910",
           "iosAppId": "ca-app-pub-4492429510539065~4639555910"
         }
-      ]
+      ],
+      "expo-font",
+      "expo-sharing",
+      "expo-splash-screen",
+      "expo-status-bar"
     ]
   }
 }
