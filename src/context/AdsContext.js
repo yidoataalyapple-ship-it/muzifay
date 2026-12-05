@@ -10,6 +10,9 @@ import mobileAds, {
 const AdsContext = createContext({});
 const AD_FREE_KEY = 'adFreeUntil';
 const REWARD_DURATION = 30 * 60 * 1000;
+// Google Mobile Ads SDK baslatmasi agir bir islem; ilk cizimi (cold start)
+// engellememesi icin uygulama acildiktan bir sure sonra calistirilir.
+const ADS_INIT_DELAY_MS = 3000;
 const REWARDED_UNIT_ID = __DEV__
   ? TestIds.REWARDED
   : 'ca-app-pub-4492429510539065/18990893';
@@ -76,9 +79,10 @@ export const AdsProvider = ({ children }) => {
       }
     };
 
-    prepareRewardedAd();
+    const initTimer = setTimeout(prepareRewardedAd, ADS_INIT_DELAY_MS);
     return () => {
       active = false;
+      clearTimeout(initTimer);
       unsubscribers.forEach((unsubscribe) => unsubscribe());
       rewardedRef.current = null;
     };

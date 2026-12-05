@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { auth } from '../firebase/config';
+import { getAuth } from '../firebase/config';
 import {
   createUserWithEmailAndPassword,
   onAuthStateChanged,
@@ -24,7 +24,7 @@ export const AuthProvider = ({ children }) => {
       if (name) {setGuestName(name);}
     }).catch(() => {});
 
-    const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
+    const unsubscribe = onAuthStateChanged(getAuth(), (nextUser) => {
       setUser(nextUser);
       setAccountName(nextUser?.displayName || '');
       setLoading(false);
@@ -35,7 +35,7 @@ export const AuthProvider = ({ children }) => {
   const login = async (email, password) => {
     try {
       setError(null);
-      const result = await signInWithEmailAndPassword(auth, email, password);
+      const result = await signInWithEmailAndPassword(getAuth(), email, password);
       return result.user;
     } catch (err) {
       setError(err.message);
@@ -46,7 +46,7 @@ export const AuthProvider = ({ children }) => {
   const register = async (email, password, displayName) => {
     try {
       setError(null);
-      const result = await createUserWithEmailAndPassword(auth, email, password);
+      const result = await createUserWithEmailAndPassword(getAuth(), email, password);
       await updateFirebaseProfile(result.user, { displayName });
       setAccountName(displayName);
       return result.user;
@@ -58,7 +58,7 @@ export const AuthProvider = ({ children }) => {
 
   const logout = async () => {
     try {
-      await signOut(auth);
+      await signOut(getAuth());
       setUser(null);
       setAccountName('');
     } catch (err) {
