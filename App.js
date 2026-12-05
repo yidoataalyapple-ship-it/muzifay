@@ -7,6 +7,7 @@ import { MusicProvider } from './src/context/MusicContext';
 import { AdsProvider } from './src/context/AdsContext';
 import { SettingsProvider, useTheme } from './src/context/SettingsContext';
 import AppNavigator from './src/navigation/AppNavigator';
+import ErrorBoundary from './src/components/ErrorBoundary';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
@@ -41,15 +42,17 @@ const ThemedApp = () => {
     <SafeAreaProvider onLayout={onLayoutRootView}>
       <StatusBar barStyle={theme.isDark ? 'light-content' : 'dark-content'} backgroundColor={Colors.background} />
       {isHydrated && (
-        <AdsProvider>
-          <AuthProvider>
-            <MusicProvider>
-              <View style={styles.container}>
-                <AppNavigator />
-              </View>
-            </MusicProvider>
-          </AuthProvider>
-        </AdsProvider>
+        <ErrorBoundary>
+          <AdsProvider>
+            <AuthProvider>
+              <MusicProvider>
+                <View style={styles.container}>
+                  <AppNavigator />
+                </View>
+              </MusicProvider>
+            </AuthProvider>
+          </AdsProvider>
+        </ErrorBoundary>
       )}
     </SafeAreaProvider>
   );
