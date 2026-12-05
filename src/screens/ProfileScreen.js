@@ -17,7 +17,7 @@ import { useTheme } from '../context/SettingsContext';
 import { useAuth } from '../context/AuthContext';
 import { useMusic } from '../context/MusicContext';
 import { useAds } from '../context/AdsContext';
-import { formatListeningTime, getTopArtists, getTopSongs } from '../utils/listeningStats';
+import { formatListeningTime, getTopArtists, getTopGenres, getTopSongs } from '../utils/listeningStats';
 import GradientBackground from '../components/GradientBackground';
 
 const ProfileScreen = ({ navigation }) => {
@@ -172,6 +172,18 @@ const ProfileScreen = ({ navigation }) => {
                     <Text style={styles.listeningRank}>{index + 1}</Text>
                     <Text style={styles.listeningName} numberOfLines={1}>{artist.name}</Text>
                     <Text style={styles.listeningValue}>{formatListeningTime(artist.seconds)}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
+            {getTopGenres(listeningStats, 3).length > 0 && (
+              <View style={styles.listeningSection}>
+                <Text style={styles.listeningSectionTitle}>En çok dinlenen türler</Text>
+                {getTopGenres(listeningStats, 3).map((genre, index) => (
+                  <View key={genre.name} style={styles.listeningRow}>
+                    <Text style={styles.listeningRank}>{index + 1}</Text>
+                    <Text style={styles.listeningName} numberOfLines={1}>{genre.name}</Text>
+                    <Text style={styles.listeningValue}>{formatListeningTime(genre.seconds)}</Text>
                   </View>
                 ))}
               </View>

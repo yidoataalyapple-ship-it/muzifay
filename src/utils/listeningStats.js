@@ -8,6 +8,7 @@ export const emptyStats = () => ({
   totalPlays: 0,
   songs: {},
   artists: {},
+  genres: {},
   updatedAt: null,
 });
 
@@ -40,6 +41,16 @@ export const normalizeStats = (raw) => {
     });
   }
 
+  if (raw.genres && typeof raw.genres === 'object') {
+    Object.entries(raw.genres).forEach(([name, entry]) => {
+      const seconds = Number(entry?.seconds ?? entry) || 0;
+      const plays = Number(entry?.plays) || 0;
+      if (seconds > 0 || plays > 0) {
+        stats.genres[name] = { seconds: Math.max(0, seconds), plays: Math.max(0, plays) };
+      }
+    });
+  }
+
   return stats;
 };
 
@@ -67,6 +78,14 @@ export const recordSongPlay = (stats, song, playedSeconds = 0) => {
     artist.seconds += seconds;
     next.artists[existing.artist] = artist;
   }
+
+  const genre = String(song.genre || '').trim();
+  if (genre) {
+    const genreEntry = next.genres[genre] || { seconds: 0, plays: 0 };
+    genreEntry.plays += 1;
+    genreEntry.seconds += seconds;
+    next.genres[genre] = genreEntry;
+  }
   next.updatedAt = new Date().toISOString();
   return next;
 };
@@ -80,6 +99,13 @@ export const getTopSongs = (stats, limit = 5) => (
 
 export const getTopArtists = (stats, limit = 5) => (
   Object.entries(normalizeStats(stats).artists)
+    .map(([name, entry]) => ({ name, ...entry }))
+    .sort((a, b) => (b.seconds - a.seconds) || (b.plays - a.plays))
+    .slice(0, Math.max(1, limit))
+);
+
+export const getTopGenres = (stats, limit = 5) => (
+  Object.entries(normalizeStats(stats).genres)
     .map(([name, entry]) => ({ name, ...entry }))
     .sort((a, b) => (b.seconds - a.seconds) || (b.plays - a.plays))
     .slice(0, Math.max(1, limit))

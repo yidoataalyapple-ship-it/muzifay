@@ -6,12 +6,13 @@ import {
   recordSongPlay,
   getTopSongs,
   getTopArtists,
+  getTopGenres,
   formatListeningTime,
 } from '../src/utils/listeningStats.js';
 
-const songA = { id: '1', title: 'Gece Modu', artist: 'Mert Demir' };
-const songB = { id: '2', title: 'Yolculuk', artist: 'Zeynep Aksu' };
-const songC = { id: '3', title: 'Şehir Işıkları', artist: 'Mert Demir' };
+const songA = { id: '1', title: 'Gece Modu', artist: 'Mert Demir', genre: 'Pop' };
+const songB = { id: '2', title: 'Yolculuk', artist: 'Zeynep Aksu', genre: 'Rock' };
+const songC = { id: '3', title: 'Şehir Işıkları', artist: 'Mert Demir', genre: 'Pop' };
 
 test('boş istatistikle başlar ve çalmayı kaydeder', () => {
   const stats = recordSongPlay(emptyStats(), songA, 120);
@@ -64,6 +65,37 @@ test('normalizeStats bozuk veriyi güvenli hale getirir', () => {
   assert.equal(stats.artists.Ali.seconds, 60);
   assert.equal(normalizeStats(null).totalPlays, 0);
   assert.equal(normalizeStats([1, 2]).totalSeconds, 0);
+});
+
+test('tür istatistikleri birikir ve süreye göre sıralanır', () => {
+  let stats = recordSongPlay(emptyStats(), songA, 300);
+  stats = recordSongPlay(stats, songB, 100);
+  stats = recordSongPlay(stats, songC, 500);
+
+  assert.equal(stats.genres.Pop.plays, 2);
+  assert.equal(stats.genres.Pop.seconds, 800);
+  assert.equal(stats.genres.Rock.seconds, 100);
+
+  const topGenres = getTopGenres(stats, 1);
+  assert.equal(topGenres.length, 1);
+  assert.equal(topGenres[0].name, 'Pop');
+  assert.equal(getTopGenres(stats, 5).length, 2);
+});
+
+test('tür bilgisi olmayan parça tür istatistiğine eklenmez', () => {
+  const stats = recordSongPlay(emptyStats(), { id: '9', title: 'Türsüz', artist: 'X' }, 60);
+  assert.deepEqual(stats.genres, {});
+  assert.equal(stats.totalPlays, 1);
+});
+
+test('eski kayıtlarda genres alanı eksikse normalizeStats sıfırdan kurar', () => {
+  const stats = normalizeStats({ totalSeconds: 60, songs: {}, artists: {} });
+  assert.deepEqual(stats.genres, {});
+  const withGenres = normalizeStats({ genres: { Pop: 120, Bozuk: { seconds: 'x', plays: -2 } } });
+  assert.equal(withGenres.genres.Pop.seconds, 120);
+  // Tamamen sıfırlanan (bozuk) tür kaydı — sanatçılarda olduğu gibi — elenir.
+  assert.equal(withGenres.genres.Bozuk, undefined);
+  assert.equal(getTopGenres(withGenres, 5).length, 1);
 });
 
 test('formatListeningTime saat, dakika ve saniye formatlar', () => {

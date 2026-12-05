@@ -110,6 +110,9 @@ export const MusicProvider = ({ children }) => {
   const likedSongsRef = useRef([]);
   const allSongsRef = useRef(DEMO_SONGS);
   const playRequestRef = useRef(0);
+  // Parça doğal olarak bittiğinde didJustFinish kaydı yapar; playSong'daki
+  // eski-ses kaldırma adımının aynı oturumu ikinci kez saymasını engeller.
+  const finishRecordedRef = useRef(false);
   const playNextRef = useRef(null);
   const sleepTimerRef = useRef(null);
   const positionRef = useRef(0);
@@ -224,6 +227,7 @@ export const MusicProvider = ({ children }) => {
       const listenedSeconds = (status.durationMillis || status.positionMillis || 0) / 1000;
       if (finishedSong && listenedSeconds > 3) {
         recordListening(finishedSong, listenedSeconds);
+        finishRecordedRef.current = true;
       }
       if (repeatModeRef.current === 'one') {
         soundRef.current?.replayAsync().catch(() => setIsPlaying(false));
@@ -268,9 +272,10 @@ export const MusicProvider = ({ children }) => {
       const previousSound = soundRef.current;
       soundRef.current = null;
       if (previousSound) {
-        if (currentSongRef.current && positionRef.current > 3) {
+        if (!finishRecordedRef.current && currentSongRef.current && positionRef.current > 3) {
           recordListening(currentSongRef.current, positionRef.current);
         }
+        finishRecordedRef.current = false;
         await previousSound.unloadAsync();
       }
 
