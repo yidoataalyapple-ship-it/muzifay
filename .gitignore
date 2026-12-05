@@ -19,3 +19,8 @@ ios/
 
 # Expo prebuild (managed workflow)
 android/
+
+# Android imzalama anahtarlari (asla repoya girmez)
+credentials.json
+*.keystore
+!debug.keystore
