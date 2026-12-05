@@ -1,5 +1,35 @@
 # Build Status
 
+## 1.4.1 (2026-12-05)
+
+Acilis cokmesi/yavasligi ve derleme sagligi icin bakim surumu. JS paketleme
+(`expo export --android`), ESLint (0 hata) ve 47/47 birim testi temiz.
+
+### Acilis sorunlari (apk acilirken atma / cok yavas acilma)
+
+1. **Splash asili kalma (ana neden):** Splash yalnizca ilk `onLayout` aninda
+   `isHydrated` true ise gizleniyordu. AsyncStorage hidrasyonu ilk cizimden sonra
+   bitiginde splash hic kapanmiyordu. Artik `isHydrated` degisiminde `useEffect`
+   ile gizleniyor + 8 sn'lik son care zamanlayici var.
+2. **Sessiz cokusler:** Herhangi bir ekrandaki render hatasi release'te aniden
+   kapanma/beyaz ekran yaratiyordu. `ErrorBoundary` ile Turkce kurtarma ekrani
+   eklendi.
+3. **Cold start agirligi:** Firebase `initializeApp`/`initializeAuth` lazy hale
+   getirildi; Google Mobile Ads SDK baslatmasi 3 sn ertelendi.
+
+### Derleme sagligi
+
+- `expo` 58.1.0 → 58.1.1, `expo-file-system` 58.0.15 → 58.0.16 (expo doctor 20/20)
+- GitHub Actions icin Node 18 → 22 onerilir (RN 0.88 motor gereksinimi)
+
+### Guvenlik
+
+- `credentials.json` ve `muzifay.keystore` repodan kaldirildi (.gitignore).
+  Eski keystore sifreleri commit gecmisinde kaldigi icin **yeni keystore uretilmeli**
+  (`eas credentials` ile) ve preview icin credentials.json yerelde tutulmali.
+
+---
+
 ## Son Durum (2026-11-30)
 
 ✅ **Müzifay 1.4.0 Android preview APK derlemesi başarıyla tamamlandı (Expo SDK 58).**
