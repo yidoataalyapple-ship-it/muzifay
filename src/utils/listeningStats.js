@@ -90,6 +90,40 @@ export const recordSongPlay = (stats, song, playedSeconds = 0) => {
   return next;
 };
 
+// Parça zaten 'çalındı' olarak kayıtlıyken (başlangıç kaydı) yalnızca süre ekler;
+// çalma sayısını artırmaz. Doğal bitiş veya ara geçişlerde çift sayımı önler.
+export const addListeningSeconds = (stats, song, playedSeconds = 0) => {
+  if (!song?.id) {return stats;}
+  const next = normalizeStats(stats);
+  const id = String(song.id);
+  const existing = next.songs[id] || {
+    title: song.title || 'Bilinmeyen Parça',
+    artist: song.artist || 'Bilinmeyen Sanatçı',
+    plays: 0,
+    seconds: 0,
+  };
+  const seconds = Math.max(0, Number(playedSeconds) || 0);
+
+  existing.seconds += seconds;
+  next.songs[id] = existing;
+  next.totalSeconds += seconds;
+
+  if (existing.artist) {
+    const artist = next.artists[existing.artist] || { seconds: 0, plays: 0 };
+    artist.seconds += seconds;
+    next.artists[existing.artist] = artist;
+  }
+
+  const genre = String(song.genre || '').trim();
+  if (genre) {
+    const genreEntry = next.genres[genre] || { seconds: 0, plays: 0 };
+    genreEntry.seconds += seconds;
+    next.genres[genre] = genreEntry;
+  }
+  next.updatedAt = new Date().toISOString();
+  return next;
+};
+
 export const getTopSongs = (stats, limit = 5) => (
   Object.entries(normalizeStats(stats).songs)
     .map(([id, entry]) => ({ id, ...entry }))

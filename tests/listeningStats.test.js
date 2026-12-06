@@ -4,6 +4,7 @@ import {
   emptyStats,
   normalizeStats,
   recordSongPlay,
+  addListeningSeconds,
   getTopSongs,
   getTopArtists,
   getTopGenres,
@@ -96,6 +97,36 @@ test('eski kayıtlarda genres alanı eksikse normalizeStats sıfırdan kurar', (
   // Tamamen sıfırlanan (bozuk) tür kaydı — sanatçılarda olduğu gibi — elenir.
   assert.equal(withGenres.genres.Bozuk, undefined);
   assert.equal(getTopGenres(withGenres, 5).length, 1);
+});
+
+test('tamamlanan parça tek çalma sayılır, bitişte yalnızca süre eklenir', () => {
+  // Parça başlangıcında 1 çalma kaydı düşülür (0 sn)...
+  let stats = recordSongPlay(emptyStats(), songA, 0);
+  assert.equal(stats.totalPlays, 1);
+  // ...parça doğal bitince ikinci bir çalma sayılmaz, süre eklenir.
+  stats = addListeningSeconds(stats, songA, 184);
+  assert.equal(stats.totalPlays, 1);
+  assert.equal(stats.songs['1'].plays, 1);
+  assert.equal(stats.songs['1'].seconds, 184);
+  assert.equal(stats.totalSeconds, 184);
+  assert.equal(stats.artists['Mert Demir'].plays, 1);
+  assert.equal(stats.artists['Mert Demir'].seconds, 184);
+  assert.equal(stats.genres.Pop.seconds, 184);
+});
+
+test('ara geçişte çalma sayısı artmaz, kısmi süre eklenir', () => {
+  let stats = recordSongPlay(emptyStats(), songA, 0);
+  stats = addListeningSeconds(stats, songA, 45);
+  assert.equal(stats.totalPlays, 1);
+  assert.equal(stats.songs['1'].seconds, 45);
+});
+
+test('addListeningSeconds bilinmeyen parçada kayıt açar ama çalma saymaz', () => {
+  const stats = addListeningSeconds(emptyStats(), { id: '7', title: 'Yeni', artist: 'X', genre: 'Pop' }, 30);
+  assert.equal(stats.totalPlays, 0);
+  assert.equal(stats.songs['7'].seconds, 30);
+  assert.equal(stats.songs['7'].plays, 0);
+  assert.equal(stats.genres.Pop.seconds, 30);
 });
 
 test('formatListeningTime saat, dakika ve saniye formatlar', () => {

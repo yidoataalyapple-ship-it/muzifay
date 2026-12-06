@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme } from '../context/SettingsContext';
 import { useMusic } from '../context/MusicContext';
+import { version as appVersion } from '../../package.json';
 
 const formatBytes = (bytes) => {
   if (bytes >= 1024 * 1024 * 1024) {return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;}
@@ -174,7 +175,7 @@ const SettingsScreen = ({ navigation }) => {
           <Ionicons name="refresh-outline" size={20} color={Colors.primaryLight} />
           <Text style={styles.resetText}>Ayarları varsayılana döndür</Text>
         </TouchableOpacity>
-        <Text style={styles.version}>Müzifay 1.4.0</Text>
+        <Text style={styles.version}>Müzifay {appVersion}</Text>
       </ScrollView>
     </SafeAreaView>
   );

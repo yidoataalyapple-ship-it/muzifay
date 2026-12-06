@@ -18,6 +18,7 @@ import { useAuth } from '../context/AuthContext';
 import { useMusic } from '../context/MusicContext';
 import { useAds } from '../context/AdsContext';
 import { formatListeningTime, getTopArtists, getTopGenres, getTopSongs } from '../utils/listeningStats';
+import { version as appVersion } from '../../package.json';
 import GradientBackground from '../components/GradientBackground';
 
 const ProfileScreen = ({ navigation }) => {
@@ -76,11 +77,11 @@ const ProfileScreen = ({ navigation }) => {
     {
       id: 'about',
       title: 'Hakkında',
-      description: 'Müzifay v1.4.0 · React Native + Expo',
+      description: `Müzifay v${appVersion} · React Native + Expo`,
       icon: 'information-circle-outline',
       onPress: () => Alert.alert(
         'Müzifay',
-        'Müzik kataloğunu ve cihazındaki ses dosyalarını çal; beğeniler, geçmiş ve çalma listeleri cihazında saklanır.\n\nSürüm: 1.4.0',
+        `Müzik kataloğunu ve cihazındaki ses dosyalarını çal; beğeniler, geçmiş ve çalma listeleri cihazında saklanır.\n\nSürüm: ${appVersion}`,
         [{ text: 'Tamam' }],
       ),
     },

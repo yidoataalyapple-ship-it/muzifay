@@ -69,6 +69,9 @@ const PodcastsScreen = ({ navigation }) => {
   const [rate, setRate] = useState(1);
   const soundRef = useRef(null);
   const searchTokenRef = useRef(0);
+  // Durum güncellemeleri 500 ms'de bir gelir; aynı saniyede (ör. 10.0 ve 10.5)
+  // birden fazla kez tetiklenen %10 kontrolünü tek yazmaya indirir.
+  const lastSavedSecRef = useRef(-1);
 
   const unloadSound = async () => {
     const sound = soundRef.current;
@@ -148,6 +151,7 @@ const PodcastsScreen = ({ navigation }) => {
       setPositionSec(startSec);
       setDurationSec(item.durationSec || 0);
       setBuffering(true);
+      lastSavedSecRef.current = -1;
       await Audio.setAudioModeAsync({ playsInSilentModeIOS: true, staysActiveInBackground: true });
       const { sound } = await Audio.Sound.createAsync(
         { uri: item.url },
@@ -166,7 +170,13 @@ const PodcastsScreen = ({ navigation }) => {
           if (status.didJustFinish) {
             setPlaying(false);
             writeProgress(item.id, null).catch(() => {});
-          } else if (status.isPlaying && sec % 10 === 0 && shouldSaveProgress(sec, total)) {
+          } else if (
+            status.isPlaying
+            && sec % 10 === 0
+            && sec !== lastSavedSecRef.current
+            && shouldSaveProgress(sec, total)
+          ) {
+            lastSavedSecRef.current = sec;
             writeProgress(item.id, { position: sec, duration: total, updatedAt: Date.now() }).catch(() => {});
           }
         },

@@ -13,7 +13,7 @@ import * as Network from 'expo-network';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getQueueThroughCurrent, insertSongNext } from '../utils/queue';
 import { createDownloadQueue } from '../utils/downloadQueue';
-import { emptyStats, normalizeStats, recordSongPlay } from '../utils/listeningStats';
+import { addListeningSeconds, emptyStats, normalizeStats, recordSongPlay } from '../utils/listeningStats';
 import { useSettings } from './SettingsContext';
 
 const MusicContext = createContext({});
@@ -193,6 +193,16 @@ export const MusicProvider = ({ children }) => {
     });
   }, []);
 
+  // Parça zaten 'çalındı' olarak sayıldığı için burada çalma sayısı artmaz;
+  // yalnızca dinlenen süre istatistiğe eklenir.
+  const recordListeningSeconds = useCallback((song, playedSeconds = 0) => {
+    if (!song?.id) {return;}
+    const nextStats = addListeningSeconds(statsRef.current, song, playedSeconds);
+    statsRef.current = nextStats;
+    setListeningStats(nextStats);
+    AsyncStorage.setItem(STORAGE_KEYS.stats, JSON.stringify(nextStats)).catch(() => {});
+  }, []);
+
   const addToRecent = useCallback(async (song) => {
     const nextRecent = [song, ...recentSongsRef.current.filter((item) => item.id !== song.id)].slice(0, 30);
     recentSongsRef.current = nextRecent;
@@ -226,7 +236,9 @@ export const MusicProvider = ({ children }) => {
       const finishedSong = currentSongRef.current;
       const listenedSeconds = (status.durationMillis || status.positionMillis || 0) / 1000;
       if (finishedSong && listenedSeconds > 3) {
-        recordListening(finishedSong, listenedSeconds);
+        // Parça başında zaten 1 çalma kaydı düşüldü; burada yalnızca süre eklenir.
+        // İkinci bir recordSongPlay çağrısı parçayı iki kez çalınmış sayardı.
+        recordListeningSeconds(finishedSong, listenedSeconds);
         finishRecordedRef.current = true;
       }
       if (repeatModeRef.current === 'one') {
@@ -235,7 +247,7 @@ export const MusicProvider = ({ children }) => {
         playNextRef.current?.(true);
       }
     }
-  }, [recordListening]);
+  }, [recordListening, recordListeningSeconds]);
 
   const ensureNetworkAllowed = useCallback(async (isDownload = false) => {
     const network = await Network.getNetworkStateAsync();
@@ -273,7 +285,8 @@ export const MusicProvider = ({ children }) => {
       soundRef.current = null;
       if (previousSound) {
         if (!finishRecordedRef.current && currentSongRef.current && positionRef.current > 3) {
-          recordListening(currentSongRef.current, positionRef.current);
+          // Bu parça başında zaten 1 çalma olarak kayıtlı; geçişte yalnızca süre eklenir.
+          recordListeningSeconds(currentSongRef.current, positionRef.current);
         }
         finishRecordedRef.current = false;
         await previousSound.unloadAsync();
@@ -322,7 +335,7 @@ export const MusicProvider = ({ children }) => {
       }
       return false;
     }
-  }, [addToRecent, ensureNetworkAllowed, handlePlaybackStatus, updateQueue, recordListening]);
+  }, [addToRecent, ensureNetworkAllowed, handlePlaybackStatus, updateQueue, recordListening, recordListeningSeconds]);
 
   const playNext = useCallback(async (automatic = false) => {
     if (automatic && !settingsRef.current.autoplay) {
