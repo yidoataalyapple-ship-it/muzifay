@@ -2,14 +2,14 @@
   "expo": {
     "name": "Muzifay",
     "slug": "muzifay-new",
-    "version": "1.4.1",
+    "version": "1.5.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.muzifay.app",
-      "buildNumber": "1.4.1",
+      "buildNumber": "1.5.0",
       "infoPlist": {
         "UIBackgroundModes": [
           "audio"
@@ -18,10 +18,10 @@
     },
     "android": {
       "package": "com.muzifay.app",
-      "versionCode": 4,
+      "versionCode": 5,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#0F0B1E"
+        "backgroundColor": "#111223"
       },
       "permissions": [
         "android.permission.INTERNET",
@@ -55,7 +55,7 @@
         {
           "image": "./assets/splash.png",
           "resizeMode": "contain",
-          "backgroundColor": "#0F0B1E"
+          "backgroundColor": "#111223"
         }
       ],
       "expo-status-bar",

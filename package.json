@@ -1,6 +1,6 @@
 {
   "name": "muzifay",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "description": "Muzifay - Modern Muzik Calar Uygulamasi",
   "main": "node_modules/expo/AppEntry.js",
   "scripts": {
