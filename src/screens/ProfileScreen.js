@@ -154,6 +154,10 @@ const ProfileScreen = ({ navigation }) => {
             <View style={styles.listeningHeader}>
               <Ionicons name="bar-chart-outline" size={20} color={Colors.primaryLight} />
               <Text style={styles.listeningTitle}>Dinleme İstatistikleri</Text>
+              <TouchableOpacity style={styles.listeningDetailsButton} onPress={() => navigation.navigate('ListeningInsights')}>
+                <Text style={styles.listeningDetailsText}>DNA’nı keşfet</Text>
+                <Ionicons name="chevron-forward" size={15} color={Colors.primaryLight} />
+              </TouchableOpacity>
             </View>
             <View style={styles.listeningSummary}>
               <View style={styles.listeningSummaryItem}>
@@ -324,7 +328,9 @@ const createStyles = (Colors) => StyleSheet.create({
   statLabel: { color: Colors.textSecondary, fontSize: 12, marginTop: 4 },
   listeningCard: { backgroundColor: Colors.surface, marginHorizontal: 20, borderRadius: 14, marginTop: 20, padding: 16 },
   listeningHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 14 },
-  listeningTitle: { color: Colors.textPrimary, fontSize: 15, fontWeight: '600' },
+  listeningTitle: { color: Colors.textPrimary, fontSize: 15, fontWeight: '600', flex: 1 },
+  listeningDetailsButton: { minHeight: 40, flexDirection: 'row', alignItems: 'center', paddingLeft: 8 },
+  listeningDetailsText: { color: Colors.primaryLight, fontSize: 11, fontWeight: '700' },
   listeningSummary: { flexDirection: 'row', gap: 12, marginBottom: 4 },
   listeningSummaryItem: { flex: 1, backgroundColor: Colors.surfaceHighlight, borderRadius: 10, paddingVertical: 12, paddingHorizontal: 14 },
   listeningSummaryValue: { color: Colors.primary, fontSize: 17, fontWeight: 'bold' },

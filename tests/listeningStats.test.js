@@ -9,6 +9,9 @@ import {
   getTopArtists,
   getTopGenres,
   formatListeningTime,
+  getListeningInsights,
+  buildListeningShareText,
+  getLocalDateKey,
 } from '../src/utils/listeningStats.js';
 
 const songA = { id: '1', title: 'Gece Modu', artist: 'Mert Demir', genre: 'Pop' };
@@ -134,4 +137,58 @@ test('formatListeningTime saat, dakika ve saniye formatlar', () => {
   assert.equal(formatListeningTime(300), '5 dk');
   assert.equal(formatListeningTime(45), '45 sn');
   assert.equal(formatListeningTime(-5), '0 sn');
+});
+test('günlük ve saatlik dinleme kayıtları oluşturulur', () => {
+  const at = new Date(2026, 3, 10, 22, 15);
+  let stats = recordSongPlay(emptyStats(), songA, 30, at);
+  stats = addListeningSeconds(stats, songA, 90, at);
+  assert.equal(getLocalDateKey(at), '2026-04-10');
+  assert.equal(stats.daily['2026-04-10'].plays, 1);
+  assert.equal(stats.daily['2026-04-10'].seconds, 120);
+  assert.equal(stats.hourly[22].plays, 1);
+  assert.equal(stats.hourly[22].seconds, 120);
+});
+
+test('eski v1 istatistikleri kaybolmadan v2 yapısına taşınır', () => {
+  const old = { version: 1, totalSeconds: 500, totalPlays: 4, songs: {}, artists: {}, genres: {} };
+  const stats = normalizeStats(old);
+  assert.equal(stats.version, 2);
+  assert.equal(stats.totalSeconds, 500);
+  assert.equal(stats.totalPlays, 4);
+  assert.equal(stats.hourly.length, 24);
+  assert.deepEqual(stats.daily, {});
+});
+
+test('haftalık karşılaştırma ve aktif saat hesaplanır', () => {
+  const now = new Date(2026, 3, 10, 12);
+  let stats = recordSongPlay(emptyStats(), songA, 600, new Date(2026, 3, 9, 21));
+  stats = recordSongPlay(stats, songB, 300, new Date(2026, 3, 10, 8));
+  stats = recordSongPlay(stats, songC, 200, new Date(2026, 3, 3, 8));
+  const insights = getListeningInsights(stats, now);
+  assert.equal(insights.weekSeconds, 900);
+  assert.equal(insights.previousWeekSeconds, 200);
+  assert.equal(insights.weekChangePercent, 350);
+  assert.equal(insights.peakHour, 21);
+  assert.equal(insights.week.length, 7);
+});
+
+test('dinleme serisi bugün henüz çalma yoksa dünden devam eder', () => {
+  const now = new Date(2026, 3, 10, 12);
+  let stats = recordSongPlay(emptyStats(), songA, 60, new Date(2026, 3, 8, 12));
+  stats = recordSongPlay(stats, songA, 60, new Date(2026, 3, 9, 12));
+  const insights = getListeningInsights(stats, now);
+  assert.equal(insights.currentStreak, 2);
+  assert.equal(insights.bestStreak, 2);
+  assert.equal(insights.activeDays, 2);
+});
+
+test('kişisel dinleyici profili ve paylaşım metni gerçek veriden üretilir', () => {
+  const now = new Date(2026, 3, 10, 12);
+  const stats = recordSongPlay(emptyStats(), songA, 60, new Date(2026, 3, 10, 23));
+  const insights = getListeningInsights(stats, now);
+  assert.equal(insights.personality.title, 'Gece Kuşu');
+  const shareText = buildListeningShareText(stats, now);
+  assert.match(shareText, /Gece Kuşu/);
+  assert.match(shareText, /Mert Demir/);
+  assert.match(shareText, /Pop/);
 });
