@@ -3,6 +3,10 @@ import { Alert, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } f
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
+import * as DocumentPicker from 'expo-document-picker';
+import * as FileSystem from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
+import { parseLibraryBackup } from '../utils/libraryBackup';
 import { useTheme } from '../context/SettingsContext';
 import { useMusic } from '../context/MusicContext';
 import { version as appVersion } from '../../package.json';
@@ -15,8 +19,9 @@ const formatBytes = (bytes) => {
 
 const SettingsScreen = ({ navigation }) => {
   const { Colors, theme, themes, settings, updateSetting, resetSettings } = useTheme();
-  const { localSongs, clearDownloadedSongs } = useMusic();
+  const { localSongs, clearDownloadedSongs, exportLibraryBackup, restoreLibraryBackup } = useMusic();
   const [clearing, setClearing] = useState(false);
+  const [backupBusy, setBackupBusy] = useState(null);
   const styles = React.useMemo(() => createStyles(Colors), [Colors]);
   const downloadedSongs = localSongs.filter((song) => song.isDownload);
   const downloadedBytes = downloadedSongs.reduce((total, song) => total + (song.size || 0), 0);
@@ -56,6 +61,65 @@ const SettingsScreen = ({ navigation }) => {
         },
       ],
     );
+  };
+
+  const handleExportBackup = async () => {
+    setBackupBusy('export');
+    try {
+      const backup = exportLibraryBackup();
+      const date = new Date().toISOString().slice(0, 10);
+      const uri = `${FileSystem.cacheDirectory}muzifay-yedek-${date}.json`;
+      await FileSystem.writeAsStringAsync(uri, backup);
+      if (!await Sharing.isAvailableAsync()) {throw new Error('Bu cihazda sistem paylaşımı kullanılamıyor.');}
+      await Sharing.shareAsync(uri, {
+        mimeType: 'application/json',
+        dialogTitle: 'Müzifay kitaplık yedeğini kaydet veya paylaş',
+        UTI: 'public.json',
+      });
+    } catch (error) {
+      Alert.alert('Yedek oluşturulamadı', error.message || 'Dosya hazırlanırken bir sorun oluştu.');
+    } finally {
+      setBackupBusy(null);
+    }
+  };
+
+  const handleImportBackup = async () => {
+    setBackupBusy('import');
+    try {
+      const result = await DocumentPicker.getDocumentAsync({ type: '*/*', copyToCacheDirectory: true });
+      if (result.canceled || result.type === 'cancel') {return;}
+      const asset = result.assets?.[0] || result;
+      if (!asset.uri) {throw new Error('Seçilen dosyaya erişilemedi.');}
+      const info = await FileSystem.getInfoAsync(asset.uri);
+      if (info.size && info.size > 5 * 1024 * 1024) {throw new Error('Yedek dosyası 5 MB sınırını aşıyor.');}
+      const text = await FileSystem.readAsStringAsync(asset.uri);
+      const parsed = parseLibraryBackup(text);
+      Alert.alert(
+        'Yedek içe aktarılsın mı?',
+        `${parsed.playlists.length} çalma listesi, ${parsed.recentSongs.length} geçmiş parçası ve ${parsed.likedSongs.length} beğeni bulundu. Mevcut içeriklerin silinmez; eşleşen parçalar birleştirilir.`,
+        [
+          { text: 'Vazgeç', style: 'cancel' },
+          {
+            text: 'Birleştir',
+            onPress: async () => {
+              setBackupBusy('import');
+              try {
+                const summary = await restoreLibraryBackup(text);
+                Alert.alert('Kitaplığın güncellendi', `${summary.playlistsAdded} yeni liste ve ${summary.songsAdded} yeni liste parçası eklendi. Dinleme DNA’n ve oynatma tercihlerin geri yüklendi.`);
+              } catch (error) {
+                Alert.alert('İçe aktarılamadı', error.message || 'Yedek geri yüklenirken bir sorun oluştu.');
+              } finally {
+                setBackupBusy(null);
+              }
+            },
+          },
+        ],
+      );
+    } catch (error) {
+      Alert.alert('Yedek okunamadı', error.message || 'Geçerli bir Müzifay yedeği seçin.');
+    } finally {
+      setBackupBusy(null);
+    }
   };
 
   const handleReset = () => {
@@ -163,6 +227,39 @@ const SettingsScreen = ({ navigation }) => {
           </TouchableOpacity>
         </View>
 
+        <Text style={styles.sectionTitle}>Yedekleme ve taşıma</Text>
+        <Text style={styles.sectionDescription}>Kitaplığını başka bir cihaza taşı veya güvende tutmak için yedek dosyası oluştur.</Text>
+        <View style={styles.settingsGroup}>
+          <TouchableOpacity style={styles.settingRow} onPress={handleExportBackup} disabled={Boolean(backupBusy)}>
+            <View style={styles.settingIcon}>
+              <Ionicons name="cloud-upload-outline" size={22} color={Colors.primary} />
+            </View>
+            <View style={styles.settingText}>
+              <Text style={styles.settingTitle}>{backupBusy === 'export' ? 'Yedek hazırlanıyor…' : 'Kitaplık yedeği oluştur'}</Text>
+              <Text style={styles.settingDescription}>Beğeniler, listeler, geçmiş, tercihler ve Dinleme DNA’sı.</Text>
+            </View>
+            <Ionicons name="share-social-outline" size={20} color={Colors.textMuted} />
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.settingRow} onPress={handleImportBackup} disabled={Boolean(backupBusy)}>
+            <View style={styles.settingIcon}>
+              <Ionicons name="cloud-download-outline" size={22} color={Colors.primary} />
+            </View>
+            <View style={styles.settingText}>
+              <Text style={styles.settingTitle}>{backupBusy === 'import' ? 'Yedek okunuyor…' : 'Yedeği içe aktar'}</Text>
+              <Text style={styles.settingDescription}>Mevcut kitaplığını silmeden başka bir yedekle birleştir.</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={Colors.textMuted} />
+          </TouchableOpacity>
+        </View>
+
+        <View style={[styles.legalCard, styles.backupNote]}>
+          <Ionicons name="information-circle-outline" size={24} color={Colors.primary} />
+          <View style={styles.legalText}>
+            <Text style={styles.legalTitle}>Ses dosyaları dahil değildir</Text>
+            <Text style={styles.legalDescription}>Yedek, cihazındaki ses dosyalarını veya özel dosya yollarını içermez. Çevrimiçi parçaların bağlantıları ve kitaplık bilgilerin taşınır.</Text>
+          </View>
+        </View>
+
         <View style={styles.legalCard}>
           <Ionicons name="shield-checkmark-outline" size={24} color={Colors.primary} />
           <View style={styles.legalText}>
@@ -208,6 +305,7 @@ const createStyles = (Colors) => StyleSheet.create({
   settingTitle: { color: Colors.textPrimary, fontSize: 14, fontWeight: '600' },
   settingDescription: { color: Colors.textMuted, fontSize: 12, lineHeight: 17, marginTop: 3, marginRight: 6 },
   legalCard: { flexDirection: 'row', backgroundColor: Colors.surface, borderRadius: 14, padding: 16, gap: 12, marginTop: 2 },
+  backupNote: { marginTop: -6, marginBottom: 18 },
   legalText: { flex: 1 },
   legalTitle: { color: Colors.textPrimary, fontSize: 14, fontWeight: '700' },
   legalDescription: { color: Colors.textSecondary, fontSize: 12, lineHeight: 18, marginTop: 5 },

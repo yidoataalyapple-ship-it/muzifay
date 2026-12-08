@@ -14,6 +14,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getQueueThroughCurrent, insertSongNext } from '../utils/queue';
 import { createDownloadQueue } from '../utils/downloadQueue';
 import { addListeningSeconds, emptyStats, normalizeStats, recordSongPlay } from '../utils/listeningStats';
+import { buildLibraryBackup, mergeLibraryBackup, parseLibraryBackup } from '../utils/libraryBackup';
 import { useSettings } from './SettingsContext';
 
 const MusicContext = createContext({});
@@ -434,9 +435,16 @@ export const MusicProvider = ({ children }) => {
   }, []);
 
   const isLiked = useCallback((songId) => likedSongs.includes(songId), [likedSongs]);
-  const getLikedSongsList = useCallback(() => (
-    [...songs, ...localSongs].filter((song) => likedSongs.includes(song.id))
-  ), [songs, localSongs, likedSongs]);
+  const getLikedSongsList = useCallback(() => {
+    const catalog = [
+      ...songs,
+      ...localSongs,
+      ...recentSongs,
+      ...playlists.flatMap((playlist) => playlist.songs || []),
+    ];
+    const uniqueCatalog = [...new Map(catalog.map((song) => [song.id, song])).values()];
+    return uniqueCatalog.filter((song) => likedSongs.includes(song.id));
+  }, [songs, localSongs, recentSongs, playlists, likedSongs]);
 
   const toggleShuffle = useCallback(() => {
     const next = !shuffleModeRef.current;
@@ -783,6 +791,61 @@ export const MusicProvider = ({ children }) => {
     }, minutes * 60 * 1000);
   }, []);
 
+  const exportLibraryBackup = useCallback(() => buildLibraryBackup({
+    likedSongs: likedSongsRef.current,
+    recentSongs: recentSongsRef.current,
+    playlists: playlistsRef.current,
+    listeningStats: statsRef.current,
+    playbackPreferences: {
+      shuffleMode: shuffleModeRef.current,
+      repeatMode: repeatModeRef.current,
+      playbackRate: playbackRateRef.current,
+    },
+  }), []);
+
+  const restoreLibraryBackup = useCallback(async (text) => {
+    const imported = parseLibraryBackup(text);
+    const merged = mergeLibraryBackup({
+      likedSongs: likedSongsRef.current,
+      recentSongs: recentSongsRef.current,
+      playlists: playlistsRef.current,
+      listeningStats: statsRef.current,
+      playbackPreferences: {
+        shuffleMode: shuffleModeRef.current,
+        repeatMode: repeatModeRef.current,
+        playbackRate: playbackRateRef.current,
+      },
+    }, imported);
+
+    await Promise.all([
+      persist(STORAGE_KEYS.liked, merged.likedSongs),
+      persist(STORAGE_KEYS.recent, merged.recentSongs),
+      persist(STORAGE_KEYS.playlists, merged.playlists),
+      persist(STORAGE_KEYS.stats, merged.listeningStats),
+      persist(STORAGE_KEYS.preferences, merged.playbackPreferences),
+    ]);
+
+    likedSongsRef.current = merged.likedSongs;
+    recentSongsRef.current = merged.recentSongs;
+    playlistsRef.current = merged.playlists;
+    statsRef.current = merged.listeningStats;
+    repeatModeRef.current = merged.playbackPreferences.repeatMode;
+    shuffleModeRef.current = merged.playbackPreferences.shuffleMode;
+    playbackRateRef.current = merged.playbackPreferences.playbackRate;
+
+    setLikedSongs(merged.likedSongs);
+    setRecentSongs(merged.recentSongs);
+    setPlaylists(merged.playlists);
+    setListeningStats(merged.listeningStats);
+    setRepeatMode(merged.playbackPreferences.repeatMode);
+    setShuffleMode(merged.playbackPreferences.shuffleMode);
+    setPlaybackRate(merged.playbackPreferences.playbackRate);
+    if (soundRef.current) {
+      await soundRef.current.setRateAsync(merged.playbackPreferences.playbackRate, true).catch(() => {});
+    }
+    return merged.summary;
+  }, []);
+
   useEffect(() => () => {
     ++playRequestRef.current;
     if (sleepTimerRef.current) {clearTimeout(sleepTimerRef.current);}
@@ -869,6 +932,8 @@ export const MusicProvider = ({ children }) => {
     cancelDownload,
     clearDownloadedSongs,
     setSleepTimer,
+    exportLibraryBackup,
+    restoreLibraryBackup,
   };
 
   return <MusicContext.Provider value={value}>{children}</MusicContext.Provider>;
