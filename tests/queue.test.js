@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { getQueueThroughCurrent, insertSongNext } from '../src/utils/queue.js';
+import { getQueueThroughCurrent, insertSongNext, moveQueueItem } from '../src/utils/queue.js';
 
 const song = (id) => ({ id, title: `Parça ${id}` });
 
@@ -44,4 +44,39 @@ test('sonrakileri temizle geçmişi ve aktif parçayı korur', () => {
 
 test('aktif parça yoksa sonrakileri temizle kuyruğu boşaltır', () => {
   assert.deepEqual(getQueueThroughCurrent([song('a'), song('b')], -1), []);
+});
+
+test('kuyruktaki aktif olmayan parça aşağı taşınırken aktif konum korunur', () => {
+  const result = moveQueueItem([song('a'), song('b'), song('c'), song('d')], 2, 1, 3);
+  assert.equal(result.moved, true);
+  assert.deepEqual(result.queue.map((item) => item.id), ['a', 'c', 'd', 'b']);
+  assert.equal(result.index, 1);
+  assert.equal(result.queue[result.index].id, 'c');
+});
+
+test('kuyruktaki aktif olmayan parça yukarı taşınırken aktif konum korunur', () => {
+  const result = moveQueueItem([song('a'), song('b'), song('c'), song('d')], 1, 3, 0);
+  assert.deepEqual(result.queue.map((item) => item.id), ['d', 'a', 'b', 'c']);
+  assert.equal(result.index, 2);
+  assert.equal(result.queue[result.index].id, 'b');
+});
+
+test('aktif parçanın kendisi taşındığında aktif konum onu izler', () => {
+  const result = moveQueueItem([song('a'), song('b'), song('c')], 0, 0, 2);
+  assert.deepEqual(result.queue.map((item) => item.id), ['b', 'c', 'a']);
+  assert.equal(result.index, 2);
+  assert.equal(result.queue[result.index].id, 'a');
+});
+
+test('kuyruk taşıma geçersiz veya gereksiz harekette veriyi değiştirmez', () => {
+  const queue = [song('a'), song('b')];
+  assert.deepEqual(moveQueueItem(queue, 0, 0, 0), { queue, index: 0, moved: false });
+  assert.deepEqual(moveQueueItem(queue, 0, -1, 1), { queue, index: 0, moved: false });
+  assert.deepEqual(moveQueueItem(queue, 0, 0, 2), { queue, index: 0, moved: false });
+});
+
+test('aktif parça yokken kuyruk sıralanabilir ve aktif konum -1 kalır', () => {
+  const result = moveQueueItem([song('a'), song('b'), song('c')], -1, 2, 0);
+  assert.deepEqual(result.queue.map((item) => item.id), ['c', 'a', 'b']);
+  assert.equal(result.index, -1);
 });

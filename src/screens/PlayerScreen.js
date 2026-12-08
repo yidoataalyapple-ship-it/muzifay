@@ -47,6 +47,7 @@ const PlayerScreen = () => {
     queueIndex,
     playQueueIndex,
     removeFromQueue,
+    moveQueueItem,
     clearUpcomingQueue,
     sleepTimerEnd,
     setSleepTimer,
@@ -332,7 +333,29 @@ const PlayerScreen = () => {
                         <Text style={styles.queueArtist} numberOfLines={1}>{item.artist}</Text>
                       </View>
                     </TouchableOpacity>
-                    <TouchableOpacity style={styles.queueRemove} onPress={() => handleRemoveFromQueue(item)} accessibilityLabel="Kuyruktan çıkar">
+                    <View style={styles.queueReorderActions}>
+                      <TouchableOpacity
+                        style={styles.queueMoveButton}
+                        onPress={() => moveQueueItem(index, index - 1)}
+                        disabled={index === 0}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${item.title} parçasını yukarı taşı`}
+                        accessibilityState={{ disabled: index === 0 }}
+                      >
+                        <Ionicons name="chevron-up" size={20} color={index === 0 ? Colors.divider : Colors.textSecondary} />
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.queueMoveButton}
+                        onPress={() => moveQueueItem(index, index + 1)}
+                        disabled={index === queue.length - 1}
+                        accessibilityRole="button"
+                        accessibilityLabel={`${item.title} parçasını aşağı taşı`}
+                        accessibilityState={{ disabled: index === queue.length - 1 }}
+                      >
+                        <Ionicons name="chevron-down" size={20} color={index === queue.length - 1 ? Colors.divider : Colors.textSecondary} />
+                      </TouchableOpacity>
+                    </View>
+                    <TouchableOpacity style={styles.queueRemove} onPress={() => handleRemoveFromQueue(item)} accessibilityLabel={`${item.title} parçasını kuyruktan çıkar`}>
                       <Ionicons name="remove-circle-outline" size={22} color={Colors.textSecondary} />
                     </TouchableOpacity>
                   </View>
@@ -504,7 +527,9 @@ const createStyles = (Colors) => StyleSheet.create({
   queueTitle: { color: Colors.textPrimary, fontSize: 15, fontWeight: '500' },
   queueArtist: { color: Colors.textSecondary, fontSize: 12, marginTop: 3 },
   activeQueueText: { color: Colors.primary },
-  queueRemove: { width: 46, height: 46, alignItems: 'center', justifyContent: 'center' },
+  queueReorderActions: { flexDirection: 'row', alignItems: 'center', marginHorizontal: 2 },
+  queueMoveButton: { width: 38, height: 44, alignItems: 'center', justifyContent: 'center' },
+  queueRemove: { width: 42, height: 46, alignItems: 'center', justifyContent: 'center' },
   centeredOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.76)', justifyContent: 'center', padding: 24 },
   timerSheet: { backgroundColor: Colors.surface, borderRadius: 22, padding: 24 },
   timerDescription: { color: Colors.textSecondary, fontSize: 14, lineHeight: 20, marginTop: 8, marginBottom: 18 },
