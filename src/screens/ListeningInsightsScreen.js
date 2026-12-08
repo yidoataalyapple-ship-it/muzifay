@@ -102,7 +102,7 @@ const ListeningInsightsScreen = ({ navigation }) => {
                 <View key={day.key} style={styles.chartColumn} accessibilityLabel={`${DAY_LABELS[day.date.getDay()]}: ${formatListeningTime(day.seconds)}`}>
                   <Text style={styles.chartValue} numberOfLines={1}>{day.seconds >= 3600 ? `${Math.floor(day.seconds / 3600)}s` : day.seconds >= 60 ? `${Math.round(day.seconds / 60)}d` : ''}</Text>
                   <View style={styles.barTrack}>
-                    <View style={[styles.bar, { height, opacity: day.seconds ? 1 : 0.35 }, isToday && styles.todayBar]} />
+                    <View style={[styles.bar, { height }, !day.seconds && styles.emptyBar, isToday && styles.todayBar]} />
                   </View>
                   <Text style={[styles.dayLabel, isToday && styles.todayLabel]}>{DAY_LABELS[day.date.getDay()]}</Text>
                 </View>
@@ -240,6 +240,7 @@ const createStyles = (Colors) => StyleSheet.create({
   chartValue: { color: Colors.textMuted, fontSize: 9, height: 16 },
   barTrack: { flex: 1, width: '70%', justifyContent: 'flex-end', borderRadius: 8, overflow: 'hidden' },
   bar: { width: '100%', backgroundColor: Colors.primary, borderRadius: 8 },
+  emptyBar: { opacity: 0.35 },
   todayBar: { backgroundColor: Colors.primaryLight },
   dayLabel: { color: Colors.textMuted, fontSize: 10, marginTop: 8 },
   todayLabel: { color: Colors.primaryLight, fontWeight: '800' },

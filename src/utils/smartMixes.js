@@ -8,13 +8,12 @@ export const MIX_GRADIENTS = {
 };
 
 const hashText = (value) => {
-  let hash = 2166136261;
+  let hash = 0;
   const text = String(value);
   for (let index = 0; index < text.length; index += 1) {
-    hash ^= text.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
+    hash = (Math.imul(hash, 31) + text.charCodeAt(index)) % 4294967291;
   }
-  return (hash >>> 0) / 4294967295;
+  return hash / 4294967291;
 };
 
 const clampLimit = (limit) => Math.min(30, Math.max(1, Number(limit) || 8));
