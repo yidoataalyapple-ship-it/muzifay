@@ -16,6 +16,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { FadeInUp } from 'react-native-reanimated';
 import { useTheme } from '../context/SettingsContext';
 import { useMusic } from '../context/MusicContext';
+import { useAds } from '../context/AdsContext';
 import GradientBackground from '../components/GradientBackground';
 
 const LibraryScreen = ({ navigation }) => {
@@ -30,7 +31,9 @@ const LibraryScreen = ({ navigation }) => {
     createPlaylist,
     renamePlaylist,
     deletePlaylist,
+    isPlaying,
   } = useMusic();
+  const { showInterstitialIfEligible } = useAds();
   const likedSongsList = getLikedSongsList();
   const [editorVisible, setEditorVisible] = useState(false);
   const [editingPlaylist, setEditingPlaylist] = useState(null);
@@ -101,6 +104,9 @@ const LibraryScreen = ({ navigation }) => {
         await renamePlaylist(editingPlaylist.id, playlistName);
       } else {
         await createPlaylist(playlistName);
+        closeEditor();
+        showInterstitialIfEligible({ isPlaying });
+        return;
       }
       closeEditor();
     } catch (error) {

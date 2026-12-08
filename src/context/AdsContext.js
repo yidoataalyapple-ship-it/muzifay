@@ -1,36 +1,62 @@
-import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import mobileAds, {
   AdEventType,
+  AdsConsent,
+  InterstitialAd,
   RewardedAd,
   RewardedAdEventType,
   TestIds,
 } from 'react-native-google-mobile-ads';
+import {
+  canShowInterstitial,
+  getInterstitialUnitId,
+  getRecentAdEvents,
+  shouldRequestNonPersonalizedAds,
+} from '../utils/adPolicy';
 
 const AdsContext = createContext({});
 const AD_FREE_KEY = 'adFreeUntil';
+const INTERSTITIAL_EVENTS_KEY = 'interstitialAdEventsV1';
 const REWARD_DURATION = 30 * 60 * 1000;
-// Google Mobile Ads SDK baslatmasi agir bir islem; ilk cizimi (cold start)
-// engellememesi icin uygulama acildiktan bir sure sonra calistirilir.
 const ADS_INIT_DELAY_MS = 3000;
 const REWARDED_UNIT_ID = __DEV__
   ? TestIds.REWARDED
   : 'ca-app-pub-4492429510539065/18990893';
+const INTERSTITIAL_UNIT_ID = getInterstitialUnitId({
+  isDevelopment: __DEV__,
+  platform: Platform.OS,
+  androidUnitId: process.env.EXPO_PUBLIC_ADMOB_INTERSTITIAL_ANDROID,
+  iosUnitId: process.env.EXPO_PUBLIC_ADMOB_INTERSTITIAL_IOS,
+});
 
 export const AdsProvider = ({ children }) => {
   const [rewardedLoaded, setRewardedLoaded] = useState(false);
+  const [interstitialLoaded, setInterstitialLoaded] = useState(false);
+  const [adsReady, setAdsReady] = useState(false);
+  const [privacyOptionsRequired, setPrivacyOptionsRequired] = useState(false);
+  const [adRequestOptions, setAdRequestOptions] = useState({ requestNonPersonalizedAdsOnly: true });
+  const [consentRevision, setConsentRevision] = useState(0);
   const [adFreeUntil, setAdFreeUntil] = useState(0);
   const [now, setNow] = useState(Date.now());
   const rewardedRef = useRef(null);
+  const interstitialRef = useRef(null);
   const adFreeUntilRef = useRef(0);
+  const interstitialEventsRef = useRef([]);
+  const sdkInitializedRef = useRef(false);
 
   useEffect(() => {
-    AsyncStorage.getItem(AD_FREE_KEY).then((value) => {
-      const until = Number(value) || 0;
+    Promise.all([
+      AsyncStorage.getItem(AD_FREE_KEY),
+      AsyncStorage.getItem(INTERSTITIAL_EVENTS_KEY),
+    ]).then(([adFreeValue, eventsValue]) => {
+      const until = Number(adFreeValue) || 0;
       if (until > Date.now()) {
         adFreeUntilRef.current = until;
         setAdFreeUntil(until);
       }
+      try {interstitialEventsRef.current = getRecentAdEvents(JSON.parse(eventsValue || '[]'));} catch {interstitialEventsRef.current = [];}
     }).catch(() => {});
   }, []);
 
@@ -44,62 +70,150 @@ export const AdsProvider = ({ children }) => {
   useEffect(() => {
     let active = true;
     const unsubscribers = [];
+    setAdsReady(false);
+    setRewardedLoaded(false);
+    setInterstitialLoaded(false);
 
-    const prepareRewardedAd = async () => {
-      try {
-        await mobileAds().initialize();
+    const prepareRewardedAd = (requestOptions) => {
+      const rewarded = RewardedAd.createForAdRequest(REWARDED_UNIT_ID, requestOptions);
+      rewardedRef.current = rewarded;
+      unsubscribers.push(rewarded.addAdEventListener(AdEventType.LOADED, () => {
+        if (active) {setRewardedLoaded(true);}
+      }));
+      unsubscribers.push(rewarded.addAdEventListener(RewardedAdEventType.EARNED_REWARD, () => {
+        const until = Math.max(Date.now(), adFreeUntilRef.current) + REWARD_DURATION;
+        adFreeUntilRef.current = until;
+        setAdFreeUntil(until);
+        setNow(Date.now());
+        AsyncStorage.setItem(AD_FREE_KEY, String(until)).catch(() => {});
+      }));
+      unsubscribers.push(rewarded.addAdEventListener(AdEventType.CLOSED, () => {
         if (!active) {return;}
-        const rewarded = RewardedAd.createForAdRequest(REWARDED_UNIT_ID, {
-          requestNonPersonalizedAdsOnly: true,
-        });
-        rewardedRef.current = rewarded;
-
-        unsubscribers.push(rewarded.addAdEventListener(AdEventType.LOADED, () => {
-          if (active) {setRewardedLoaded(true);}
-        }));
-        unsubscribers.push(rewarded.addAdEventListener(RewardedAdEventType.EARNED_REWARD, () => {
-          const until = Math.max(Date.now(), adFreeUntilRef.current) + REWARD_DURATION;
-          adFreeUntilRef.current = until;
-          setAdFreeUntil(until);
-          setNow(Date.now());
-          AsyncStorage.setItem(AD_FREE_KEY, String(until)).catch(() => {});
-        }));
-        unsubscribers.push(rewarded.addAdEventListener(AdEventType.CLOSED, () => {
-          if (!active) {return;}
-          setRewardedLoaded(false);
-          rewarded.load();
-        }));
-        unsubscribers.push(rewarded.addAdEventListener(AdEventType.ERROR, () => {
-          if (active) {setRewardedLoaded(false);}
-        }));
+        setRewardedLoaded(false);
         rewarded.load();
+      }));
+      unsubscribers.push(rewarded.addAdEventListener(AdEventType.ERROR, () => {
+        if (active) {setRewardedLoaded(false);}
+      }));
+      rewarded.load();
+    };
+
+    const prepareInterstitialAd = (requestOptions) => {
+      if (!INTERSTITIAL_UNIT_ID) {return;}
+      const interstitial = InterstitialAd.createForAdRequest(INTERSTITIAL_UNIT_ID, requestOptions);
+      interstitialRef.current = interstitial;
+      unsubscribers.push(interstitial.addAdEventListener(AdEventType.LOADED, () => {
+        if (active) {setInterstitialLoaded(true);}
+      }));
+      unsubscribers.push(interstitial.addAdEventListener(AdEventType.CLOSED, () => {
+        if (!active) {return;}
+        setInterstitialLoaded(false);
+        interstitial.load();
+      }));
+      unsubscribers.push(interstitial.addAdEventListener(AdEventType.ERROR, () => {
+        if (active) {setInterstitialLoaded(false);}
+      }));
+      interstitial.load();
+    };
+
+    const prepareAds = async () => {
+      let consentInfo;
+      try {
+        consentInfo = await AdsConsent.gatherConsent();
+      } catch (error) {
+        // Önceki oturumdaki izin, resmî UMP akışına uygun olarak yedek durumdur.
+        console.warn('Reklam izni güncellenemedi:', error);
+        try {consentInfo = await AdsConsent.getConsentInfo();} catch {return;}
+      }
+      if (!active || !consentInfo?.canRequestAds) {return;}
+
+      let gdprApplies = false;
+      try {gdprApplies = await AdsConsent.getGdprApplies();} catch {gdprApplies = false;}
+      let userChoices = {};
+      if (gdprApplies) {
+        try {userChoices = await AdsConsent.getUserChoices();} catch {userChoices = {};}
+      }
+      const requestOptions = {
+        requestNonPersonalizedAdsOnly: shouldRequestNonPersonalizedAds({ gdprApplies, userChoices }),
+      };
+      if (!active) {return;}
+      setAdRequestOptions(requestOptions);
+      setPrivacyOptionsRequired(consentInfo.privacyOptionsRequirementStatus === 'REQUIRED');
+
+      try {
+        if (!sdkInitializedRef.current) {
+          await mobileAds().initialize();
+          sdkInitializedRef.current = true;
+        }
+        if (!active) {return;}
+        // İzin öncesi gönderilen banner isteği olmaması için önce requestOptions
+        // state'inin bir sonraki çizime uygulanmasını bekleriz.
+        setTimeout(() => {
+          if (!active) {return;}
+          setAdsReady(true);
+          prepareRewardedAd(requestOptions);
+          prepareInterstitialAd(requestOptions);
+        }, 0);
       } catch (error) {
         console.warn('Reklam hizmeti başlatılamadı:', error);
-        if (active) {setRewardedLoaded(false);}
       }
     };
 
-    const initTimer = setTimeout(prepareRewardedAd, ADS_INIT_DELAY_MS);
+    const initTimer = setTimeout(prepareAds, ADS_INIT_DELAY_MS);
     return () => {
       active = false;
       clearTimeout(initTimer);
       unsubscribers.forEach((unsubscribe) => unsubscribe());
       rewardedRef.current = null;
+      interstitialRef.current = null;
     };
-  }, []);
+  }, [consentRevision]);
 
-  const showRewarded = () => {
+  const showRewarded = useCallback(() => {
     if (!rewardedRef.current || !rewardedLoaded) {return false;}
-    rewardedRef.current.show();
+    rewardedRef.current.show().catch(() => setRewardedLoaded(false));
     return true;
-  };
+  }, [rewardedLoaded]);
 
   const isAdFree = adFreeUntil > now;
   const adFreeMinutes = isAdFree ? Math.ceil((adFreeUntil - now) / 60000) : 0;
 
+  const showInterstitialIfEligible = useCallback(({ isPlaying = false } = {}) => {
+    const timestamp = Date.now();
+    if (!canShowInterstitial({
+      isAdFree,
+      adsReady,
+      isLoaded: interstitialLoaded,
+      isPlaying,
+      unitId: INTERSTITIAL_UNIT_ID,
+      events: interstitialEventsRef.current,
+      now: timestamp,
+    })) {return false;}
+
+    const events = [...getRecentAdEvents(interstitialEventsRef.current, timestamp), timestamp];
+    interstitialEventsRef.current = events;
+    AsyncStorage.setItem(INTERSTITIAL_EVENTS_KEY, JSON.stringify(events)).catch(() => {});
+    setInterstitialLoaded(false);
+    interstitialRef.current.show().catch(() => setInterstitialLoaded(false));
+    return true;
+  }, [adsReady, interstitialLoaded, isAdFree]);
+
+  const managePrivacy = useCallback(async () => {
+    const info = await AdsConsent.showPrivacyOptionsForm();
+    setPrivacyOptionsRequired(info.privacyOptionsRequirementStatus === 'REQUIRED');
+    setConsentRevision((revision) => revision + 1);
+    return info;
+  }, []);
+
   const value = {
     rewardedLoaded,
     showRewarded,
+    showInterstitialIfEligible,
+    managePrivacy,
+    privacyOptionsRequired,
+    adsReady,
+    adRequestOptions,
+    interstitialConfigured: Boolean(INTERSTITIAL_UNIT_ID),
     isAdFree,
     adFreeUntil,
     adFreeMinutes,

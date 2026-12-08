@@ -9,6 +9,7 @@ import * as Sharing from 'expo-sharing';
 import { parseLibraryBackup } from '../utils/libraryBackup';
 import { useTheme } from '../context/SettingsContext';
 import { useMusic } from '../context/MusicContext';
+import { useAds } from '../context/AdsContext';
 import { version as appVersion } from '../../package.json';
 
 const formatBytes = (bytes) => {
@@ -20,6 +21,7 @@ const formatBytes = (bytes) => {
 const SettingsScreen = ({ navigation }) => {
   const { Colors, theme, themes, settings, updateSetting, resetSettings } = useTheme();
   const { localSongs, clearDownloadedSongs, exportLibraryBackup, restoreLibraryBackup } = useMusic();
+  const { managePrivacy, privacyOptionsRequired } = useAds();
   const [clearing, setClearing] = useState(false);
   const [backupBusy, setBackupBusy] = useState(null);
   const styles = React.useMemo(() => createStyles(Colors), [Colors]);
@@ -119,6 +121,18 @@ const SettingsScreen = ({ navigation }) => {
       Alert.alert('Yedek okunamadı', error.message || 'Geçerli bir Müzifay yedeği seçin.');
     } finally {
       setBackupBusy(null);
+    }
+  };
+
+  const handleManagePrivacy = async () => {
+    if (!privacyOptionsRequired) {
+      Alert.alert('Reklam ve gizlilik', 'Bulunduğun bölge için şu anda ek bir gizlilik seçeneği gerekmiyor. İzin gerektiğinde seçenek burada görünür.');
+      return;
+    }
+    try {
+      await managePrivacy();
+    } catch {
+      Alert.alert('Seçenekler açılamadı', 'Google gizlilik formu şu anda kullanılamıyor. Bağlantını kontrol edip tekrar dene.');
     }
   };
 
@@ -258,6 +272,20 @@ const SettingsScreen = ({ navigation }) => {
             <Text style={styles.legalTitle}>Ses dosyaları dahil değildir</Text>
             <Text style={styles.legalDescription}>Yedek, cihazındaki ses dosyalarını veya özel dosya yollarını içermez. Çevrimiçi parçaların bağlantıları ve kitaplık bilgilerin taşınır.</Text>
           </View>
+        </View>
+
+        <Text style={styles.sectionTitle}>Reklam ve gizlilik</Text>
+        <View style={styles.settingsGroup}>
+          <TouchableOpacity style={styles.settingRow} onPress={handleManagePrivacy}>
+            <View style={styles.settingIcon}>
+              <Ionicons name="shield-outline" size={22} color={Colors.primary} />
+            </View>
+            <View style={styles.settingText}>
+              <Text style={styles.settingTitle}>Reklam izinlerini yönet</Text>
+              <Text style={styles.settingDescription}>{privacyOptionsRequired ? 'Google gizlilik seçeneklerini gözden geçir veya değiştir.' : 'İzin gerektiğinde gizlilik seçenekleri burada sunulur.'}</Text>
+            </View>
+            <Ionicons name="chevron-forward" size={20} color={Colors.textMuted} />
+          </TouchableOpacity>
         </View>
 
         <View style={styles.legalCard}>

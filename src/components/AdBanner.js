@@ -11,17 +11,17 @@ const BANNER_UNIT_ID = __DEV__
 const AdBanner = ({ style, size = BannerAdSize.ANCHORED_ADAPTIVE_BANNER }) => {
   const { Colors } = useTheme();
   const styles = React.useMemo(() => createStyles(Colors), [Colors]);
-  const { isAdFree } = useAds();
+  const { isAdFree, adsReady, adRequestOptions } = useAds();
   const [failed, setFailed] = useState(false);
 
-  if (isAdFree || failed) {return null;}
+  if (isAdFree || !adsReady || failed) {return null;}
 
   return (
     <View style={[styles.container, style]}>
       <BannerAd
         unitId={BANNER_UNIT_ID}
         size={size}
-        requestOptions={{ requestNonPersonalizedAdsOnly: true }}
+        requestOptions={adRequestOptions}
         onFailedToLoad={() => setFailed(true)}
       />
     </View>
