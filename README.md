@@ -126,7 +126,7 @@ npx eas-cli build --platform android --profile preview
 npx eas-cli build --platform android --profile production
 ```
 
-`preview` profili APK üretir ve depodaki yerel Android imzalama yapılandırmasını kullanır. İmzalama dosyalarını ve parolaları yeni ortamlara kopyalarken gizli tutun; herkese açık bir depoda uzun ömürlü kimlik bilgileri kullanılması önerilmez.
+`preview` profili APK üretir ve Android imzalama için EAS üzerindeki uzak kimlik bilgilerini kullanır; bu sayede temiz bir CI ortamında `credentials.json` dosyası gerekmez. İmzalama dosyalarını ve parolaları depoya eklemeyin. Uzak sürüm kodları `appVersionSource: remote` tarafından yönetildiği için yerel `versionCode` ve `buildNumber` alanları yapılandırmada sabitlenmez.
 
 ## Proje yapısı
 

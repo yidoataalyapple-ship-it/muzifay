@@ -1,5 +1,14 @@
 # Build Status
 
+## 1.5.0 son sürüm kontrolü (2026-12-09)
+
+- Android `preview` derlemesini temiz CI ortamında durduran yerel `credentials.json` zorunluluğu kaldırıldı; APK imzalama artık EAS uzak kimlik bilgilerini kullanıyor.
+- `appVersionSource: remote` ile çakışan sabit Android `versionCode` ve iOS `buildNumber` alanları kaldırıldı.
+- Expo SDK 58 paket hizalamaları güncellendi: `expo` 58.1.2, `expo-file-system` 58.0.17, `expo-status-bar` 58.0.6 ve `react-native-screens` 4.31.0.
+- Kırıcı olmayan bağımlılık güvenlik yamaları uygulandı; büyük sürüm göçleri için yıkıcı `npm audit fix --force` çalıştırılmadı.
+- GitHub Actions kalite kapısına ESLint, Expo Doctor ve Android Hermes üretim paketi doğrulaması eklendi; EAS CLI sürümü tekrarlanabilirlik için 28.2.0'a sabitlendi.
+- Node.js 22.13.0 ile ESLint temiz, 85/85 birim testi başarılı, Expo Doctor 20/20 başarılı ve Android Hermes üretim paketi başarıyla oluşturuldu.
+
 ## 1.4.1 (2026-12-05)
 
 Acilis cokmesi/yavasligi ve derleme sagligi icin bakim surumu. JS paketleme
@@ -98,4 +107,4 @@ APK indirilerek ZIP/dosya bütünlüğü kontrol edildi; bozuk dosya bulunmadı.
 npx eas-cli build --platform android --profile preview --non-interactive
 ```
 
-`preview` profili APK üretir ve `credentials.json` üzerinden yerel Android imzalama yapılandırmasını kullanır. Uzak sürüm kodu EAS tarafından otomatik artırılır.
+`preview` profili APK üretir ve EAS üzerindeki uzak Android imzalama yapılandırmasını kullanır. Uzak sürüm kodu EAS tarafından otomatik artırılır.

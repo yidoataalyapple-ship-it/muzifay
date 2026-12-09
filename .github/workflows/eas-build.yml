@@ -14,7 +14,7 @@ jobs:
   test:
     name: Birim Testleri
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Checkout repo
         uses: actions/checkout@v4
@@ -30,6 +30,15 @@ jobs:
 
       - name: Run unit tests
         run: npm test
+
+      - name: Run static analysis
+        run: npm run lint
+
+      - name: Validate Expo dependencies and configuration
+        run: npx expo-doctor
+
+      - name: Verify Android production bundle
+        run: npx expo export --platform android
 
   build-android:
     name: Build Android APK
@@ -50,7 +59,7 @@ jobs:
         run: npm ci
 
       - name: Install EAS CLI
-        run: npm install -g eas-cli
+        run: npm install -g eas-cli@28.2.0
 
       - name: Build Android APK
         run: eas build --platform android --profile preview --non-interactive --no-wait
@@ -76,7 +85,7 @@ jobs:
         run: npm ci
 
       - name: Install EAS CLI
-        run: npm install -g eas-cli
+        run: npm install -g eas-cli@28.2.0
 
       - name: Build iOS IPA
         run: eas build --platform ios --profile preview --non-interactive --no-wait
