@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { Audio } from 'expo-av';
+import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import { useTheme } from '../context/SettingsContext';
 import GradientBackground from '../components/GradientBackground';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -68,6 +68,9 @@ const PodcastsScreen = ({ navigation }) => {
   const [buffering, setBuffering] = useState(false);
   const [rate, setRate] = useState(1);
   const soundRef = useRef(null);
+  // Kaynak yuklenmeden seekTo guvenli olmadigindan hedef konum ilk
+  // "yuklendi" durum guncellemesinde uygulanir.
+  const pendingSeekRef = useRef(null);
   const searchTokenRef = useRef(0);
   // Durum güncellemeleri 500 ms'de bir gelir; aynı saniyede (ör. 10.0 ve 10.5)
   // birden fazla kez tetiklenen %10 kontrolünü tek yazmaya indirir.
@@ -76,8 +79,10 @@ const PodcastsScreen = ({ navigation }) => {
   const unloadSound = async () => {
     const sound = soundRef.current;
     soundRef.current = null;
+    pendingSeekRef.current = null;
     if (sound) {
-      try { await sound.unloadAsync(); } catch { /* Zaten kapanmış olabilir. */ }
+      // expo-audio: remove() senkrondur; cift cagri guvenlidir.
+      sound.remove();
     }
   };
 
@@ -152,36 +157,54 @@ const PodcastsScreen = ({ navigation }) => {
       setDurationSec(item.durationSec || 0);
       setBuffering(true);
       lastSavedSecRef.current = -1;
-      await Audio.setAudioModeAsync({ playsInSilentModeIOS: true, staysActiveInBackground: true });
-      const { sound } = await Audio.Sound.createAsync(
-        { uri: item.url },
-        { shouldPlay: true, positionMillis: startSec * 1000, rate },
-        (status) => {
-          if (!status.isLoaded) {
-            if (status.error) {setError(`Bölüm çalınamadı: ${status.error}`);}
-            return;
-          }
-          setBuffering(status.isBuffering && !status.isPlaying);
-          setPlaying(status.isPlaying);
-          setPositionSec(Math.floor((status.positionMillis || 0) / 1000));
-          if (status.durationMillis) {setDurationSec(Math.floor(status.durationMillis / 1000));}
-          const sec = Math.floor((status.positionMillis || 0) / 1000);
-          const total = status.durationMillis ? Math.floor(status.durationMillis / 1000) : item.durationSec || 0;
-          if (status.didJustFinish) {
+      await setAudioModeAsync({
+        playsInSilentMode: true,
+        shouldPlayInBackground: true,
+        allowsRecording: false,
+        interruptionMode: 'doNotMix',
+        shouldRouteThroughEarpiece: false,
+      });
+      // expo-audio: createAudioPlayer senkron kurulur; olaylar
+      // playbackStatusUpdate uzerinden gelir ve konumlar saniye cinsindendir.
+      const player = createAudioPlayer({ uri: item.url }, { updateInterval: 500 });
+      player.playbackRate = rate;
+      pendingSeekRef.current = startSec > 0 ? startSec : null;
+      player.addListener('playbackStatusUpdate', (status) => {
+        if (!status.isLoaded) {
+          if (status.error) {
             setPlaying(false);
-            writeProgress(item.id, null).catch(() => {});
-          } else if (
-            status.isPlaying
-            && sec % 10 === 0
-            && sec !== lastSavedSecRef.current
-            && shouldSaveProgress(sec, total)
-          ) {
-            lastSavedSecRef.current = sec;
-            writeProgress(item.id, { position: sec, duration: total, updatedAt: Date.now() }).catch(() => {});
+            setBuffering(false);
+            setError(`Bölüm çalınamadı: ${status.error}`);
           }
-        },
-      );
-      soundRef.current = sound;
+          return;
+        }
+        // Yeni kaynak yeni yüklendiğinde bekleyen konum atamasını uygula.
+        if (pendingSeekRef.current !== null) {
+          const target = pendingSeekRef.current;
+          pendingSeekRef.current = null;
+          player.seekTo(target).catch(() => {});
+        }
+        setBuffering(status.isBuffering && !status.playing);
+        setPlaying(status.playing);
+        setPositionSec(Math.floor(status.currentTime || 0));
+        if (status.duration) {setDurationSec(Math.floor(status.duration));}
+        const sec = Math.floor(status.currentTime || 0);
+        const total = status.duration ? Math.floor(status.duration) : item.durationSec || 0;
+        if (status.didJustFinish) {
+          setPlaying(false);
+          writeProgress(item.id, null).catch(() => {});
+        } else if (
+          status.playing
+          && sec % 10 === 0
+          && sec !== lastSavedSecRef.current
+          && shouldSaveProgress(sec, total)
+        ) {
+          lastSavedSecRef.current = sec;
+          writeProgress(item.id, { position: sec, duration: total, updatedAt: Date.now() }).catch(() => {});
+        }
+      });
+      player.play();
+      soundRef.current = player;
       setBuffering(false);
     } catch (err) {
       setBuffering(false);
@@ -193,7 +216,7 @@ const PodcastsScreen = ({ navigation }) => {
   const togglePlay = async () => {
     const sound = soundRef.current;
     if (!sound) {return;}
-    if (playing) {await sound.pauseAsync();} else {await sound.playAsync();}
+    if (playing) {sound.pause();} else {sound.play();}
   };
 
   const cycleRate = async () => {
@@ -201,7 +224,7 @@ const PodcastsScreen = ({ navigation }) => {
     setRate(next);
     const sound = soundRef.current;
     if (sound) {
-      try { await sound.setRateAsync(next, true); } catch { /* Ses hazir olmayabilir; hiz yeni bolumde uygulanir. */ }
+      try { sound.setPlaybackRate(next, 'high'); } catch { /* Ses hazir olmayabilir; hiz yeni bolumde uygulanir. */ }
     }
   };
 
@@ -209,7 +232,7 @@ const PodcastsScreen = ({ navigation }) => {
     const sound = soundRef.current;
     if (!sound) {return;}
     const target = Math.max(0, Math.min(durationSec || Infinity, positionSec + deltaSec));
-    await sound.setPositionAsync(target * 1000);
+    await sound.seekTo(target);
   };
 
   const renderEpisodePlayer = () => {

@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Audio } from 'expo-av';
+import { setAudioModeAsync } from 'expo-audio';
 import { getTheme, THEMES } from '../theme/themes';
 
 const SETTINGS_KEY = '@muzifay/app-settings-v1';
@@ -52,12 +52,17 @@ export const SettingsProvider = ({ children }) => {
   }, []);
 
   useEffect(() => {
-    Audio.setAudioModeAsync({
-      allowsRecordingIOS: false,
-      staysActiveInBackground: settings.backgroundPlayback,
-      playsInSilentModeIOS: true,
-      shouldDuckAndroid: settings.duckOthers,
-      playThroughEarpieceAndroid: false,
+    // expo-audio modu: eski expo-av alan adlarinin karsiligi
+    // (allowsRecordingIOS -> allowsRecording, staysActiveInBackground ->
+    // shouldPlayInBackground, playsInSilentModeIOS -> playsInSilentMode,
+    // shouldDuckAndroid/playThroughEarpieceAndroid -> interruptionMode /
+    // shouldRouteThroughEarpiece) kullanilir.
+    setAudioModeAsync({
+      allowsRecording: false,
+      shouldPlayInBackground: settings.backgroundPlayback,
+      playsInSilentMode: true,
+      interruptionMode: settings.duckOthers ? 'duckOthers' : 'doNotMix',
+      shouldRouteThroughEarpiece: false,
     }).catch((error) => console.warn('Ses modu ayarlanamadı:', error));
   }, [settings.backgroundPlayback, settings.duckOthers]);
 

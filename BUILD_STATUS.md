@@ -1,5 +1,28 @@
 # Build Status
 
+## 1.5.1 acilis cokus duzeltmesi (2026-12-12)
+
+- **Sorun:** EAS build basariyla uretiyor ancak APK her cihazda acilis
+  ekraninda cakiliyordu. Kök neden `expo-av@16.0.8`: SDK 58'in
+  `expo-modules-core` yapisinda bulunmayan siniflara (`KeepAwakeManager`,
+  `AnyTypeProvider`, `LazyKType`) referans veriyor. R8 `-dontwarn` kurali
+  build'i sessizce geciriyordu; calisma zamaninda ses modulu ilk
+  kullanimda `NoClassDefFoundError` ile native cokuse yol aciyordu.
+- **Cozum:** `expo-av` kaldirildi, resmi halefi `expo-audio@~58.0.12` +
+  peer'i `expo-asset` eklendi. Tum ses cagrilari yeni API'ye tasnidi:
+  - `Audio.setAudioModeAsync` -> `expo-audio` `setAudioModeAsync`
+    (`shouldPlayInBackground`/`playsInSilentMode`/`interruptionMode`/
+    `shouldRouteThroughEarpiece`).
+  - `Audio.Sound.createAsync` -> `createAudioPlayer` + `playbackStatusUpdate`
+    dinleyicisi; durum konumlari saniye cinsinden (`currentTime`, `duration`,
+    `playing`). Yukleme oncesi `seekTo` guvenli olmadigindan hedef konum ilk
+    `isLoaded` durumunda `pendingSeekRef` ile uygulaniyor.
+  - `unloadAsync` -> `remove`, `pauseAsync`/`playAsync` -> `pause`/`play`,
+    `setPositionAsync` -> `seekTo`, `setRateAsync` -> `setPlaybackRate`.
+- Gereksiz `plugins/withR8DontWarn` config plugin'i kaldırildi.
+- Dogrulamalar: ESLint 0 hata, 85/85 birim testi, Expo Doctor 20/20,
+  Android Hermes uretim paketi basariyla export edildi.
+
 ## 1.5.0 son sürüm kontrolü (2026-12-09)
 
 - Android `preview` derlemesini temiz CI ortamında durduran yerel `credentials.json` zorunluluğu kaldırıldı; APK imzalama artık EAS uzak kimlik bilgilerini kullanıyor.

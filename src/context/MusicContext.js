@@ -7,7 +7,7 @@ import React, {
   useState,
 } from 'react';
 import { Alert, AppState } from 'react-native';
-import { Audio } from 'expo-av';
+import { createAudioPlayer } from 'expo-audio';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Network from 'expo-network';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -117,6 +117,9 @@ export const MusicProvider = ({ children }) => {
   const likedSongsRef = useRef([]);
   const allSongsRef = useRef(DEMO_SONGS);
   const playRequestRef = useRef(0);
+  // expo-audio: kaynak henuz yuklenmeden seekTo cagrisi guvenli olmadigindan
+  // hedef konum, ilk "yuklendi" durum guncellemesinde uygulanir.
+  const pendingSeekRef = useRef(null);
   // Parça doğal olarak bittiğinde didJustFinish kaydı yapar; playSong'daki
   // eski-ses kaldırma adımının aynı oturumu ikinci kez saymasını engeller.
   const finishRecordedRef = useRef(false);
@@ -298,19 +301,27 @@ export const MusicProvider = ({ children }) => {
       return;
     }
 
-    const nextPosition = (status.positionMillis || 0) / 1000;
-    const nextDuration = (status.durationMillis || 0) / 1000;
+    // Yeni kaynak yeni yüklendiğinde bekleyen konum atamasını uygula.
+    if (pendingSeekRef.current !== null) {
+      const target = pendingSeekRef.current;
+      pendingSeekRef.current = null;
+      soundRef.current?.seekTo(target).catch(() => {});
+    }
+
+    // expo-audio durum alanları saniye cinsinden gelir (eski expo-av milisaniyeydi).
+    const nextPosition = status.currentTime || 0;
+    const nextDuration = status.duration || 0;
     positionRef.current = nextPosition;
     durationRef.current = nextDuration;
     setPosition(nextPosition);
     setDuration(nextDuration);
-    setIsPlaying(Boolean(status.isPlaying));
+    setIsPlaying(Boolean(status.playing));
     setIsBuffering(Boolean(status.isBuffering));
     savePlaybackSession();
 
     if (status.didJustFinish) {
       const finishedSong = currentSongRef.current;
-      const listenedSeconds = (status.durationMillis || status.positionMillis || 0) / 1000;
+      const listenedSeconds = status.duration || status.currentTime || 0;
       if (finishedSong && listenedSeconds > 3) {
         // Parça başında zaten 1 çalma kaydı düşüldü; burada yalnızca süre eklenir.
         // İkinci bir recordSongPlay çağrısı parçayı iki kez çalınmış sayardı.
@@ -318,7 +329,12 @@ export const MusicProvider = ({ children }) => {
         finishRecordedRef.current = true;
       }
       if (repeatModeRef.current === 'one') {
-        soundRef.current?.replayAsync().catch(() => setIsPlaying(false));
+        const player = soundRef.current;
+        if (player) {
+          player.seekTo(0)
+            .then(() => player.play())
+            .catch(() => setIsPlaying(false));
+        }
       } else {
         playNextRef.current?.(true);
       }
@@ -373,7 +389,7 @@ export const MusicProvider = ({ children }) => {
           recordListeningSeconds(currentSongRef.current, positionRef.current);
         }
         finishRecordedRef.current = false;
-        await previousSound.unloadAsync();
+        previousSound.remove();
       }
 
       const requestedQueue = songQueue?.length ? songQueue : allSongsRef.current;
@@ -383,24 +399,24 @@ export const MusicProvider = ({ children }) => {
       const nextIndex = nextQueue.findIndex((item) => item.id === song.id);
       updateQueue(nextQueue, nextIndex);
 
-      const { sound: newSound } = await Audio.Sound.createAsync(
+      // expo-audio: createAudioPlayer senkron kurulum yapar; yukleme olaylari
+      // playbackStatusUpdate uzerinden gelir (bkz. handlePlaybackStatus).
+      const player = createAudioPlayer(
         { uri: song.url },
-        {
-          shouldPlay: true,
-          positionMillis: Math.round(startPosition * 1000),
-          rate: playbackRateRef.current,
-          shouldCorrectPitch: true,
-          progressUpdateIntervalMillis: 500,
-        },
-        (status) => handlePlaybackStatus(status, requestId),
+        { updateInterval: 500 },
       );
+      player.addListener('playbackStatusUpdate', (status) => handlePlaybackStatus(status, requestId));
+      player.shouldCorrectPitch = true;
+      player.playbackRate = playbackRateRef.current;
+      soundRef.current = player;
+      pendingSeekRef.current = startPosition > 0 ? startPosition : null;
+      player.play();
 
       if (requestId !== playRequestRef.current) {
-        await newSound.unloadAsync();
+        player.remove();
         return false;
       }
 
-      soundRef.current = newSound;
       currentSongRef.current = song;
       positionRef.current = startPosition;
       durationRef.current = song.duration || 0;
@@ -480,10 +496,10 @@ export const MusicProvider = ({ children }) => {
         return false;
       }
       if (isPlaying) {
-        await soundRef.current.pauseAsync();
+        soundRef.current.pause();
         setIsPlaying(false);
       } else {
-        await soundRef.current.playAsync();
+        soundRef.current.play();
         setIsPlaying(true);
       }
       return true;
@@ -500,7 +516,7 @@ export const MusicProvider = ({ children }) => {
     const safePosition = durationRef.current > 0
       ? Math.min(requestedPosition, durationRef.current)
       : requestedPosition;
-    if (soundRef.current) {await soundRef.current.setPositionAsync(safePosition * 1000);}
+    if (soundRef.current) {await soundRef.current.seekTo(safePosition);}
     positionRef.current = safePosition;
     setPosition(safePosition);
     savePlaybackSession(true);
@@ -509,7 +525,8 @@ export const MusicProvider = ({ children }) => {
 
   const replayCurrent = useCallback(async () => {
     if (soundRef.current) {
-      await soundRef.current.replayAsync();
+      await soundRef.current.seekTo(0);
+      soundRef.current.play();
       return true;
     }
     if (currentSongRef.current) {
@@ -579,7 +596,7 @@ export const MusicProvider = ({ children }) => {
     playbackRateRef.current = rate;
     setPlaybackRate(rate);
     try {
-      if (soundRef.current) {await soundRef.current.setRateAsync(rate, true);}
+      if (soundRef.current) {soundRef.current.setPlaybackRate(rate, 'high');}
       await persist(STORAGE_KEYS.preferences, {
         shuffleMode: shuffleModeRef.current,
         repeatMode: repeatModeRef.current,
@@ -590,7 +607,7 @@ export const MusicProvider = ({ children }) => {
       console.error('Oynatma hızı değiştirilemedi:', error);
       playbackRateRef.current = previousRate;
       setPlaybackRate(previousRate);
-      if (soundRef.current) {await soundRef.current.setRateAsync(previousRate, true).catch(() => {});}
+      if (soundRef.current) {soundRef.current.setPlaybackRate(previousRate, 'high');}
       Alert.alert('Hız değiştirilemedi', 'Oynatma hızı ayarı uygulanamadı veya cihaza kaydedilemedi. Tekrar deneyin.');
       return false;
     }
@@ -698,7 +715,7 @@ export const MusicProvider = ({ children }) => {
     if (currentSongRef.current?.id === songId) {
       if (!nextQueue.length) {
         ++playRequestRef.current;
-        await soundRef.current?.unloadAsync();
+        soundRef.current?.remove();
         soundRef.current = null;
         currentSongRef.current = null;
         positionRef.current = 0;
@@ -864,7 +881,7 @@ export const MusicProvider = ({ children }) => {
 
     if (currentSongRef.current?.id === songId) {
       ++playRequestRef.current;
-      await soundRef.current?.unloadAsync();
+      soundRef.current?.remove();
       soundRef.current = null;
       currentSongRef.current = null;
       positionRef.current = 0;
@@ -902,7 +919,7 @@ export const MusicProvider = ({ children }) => {
     const end = Date.now() + minutes * 60 * 1000;
     setSleepTimerEnd(end);
     sleepTimerRef.current = setTimeout(() => {
-      soundRef.current?.pauseAsync().catch(() => {});
+      soundRef.current?.pause();
       setIsPlaying(false);
       setSleepTimerEnd(null);
       sleepTimerRef.current = null;
@@ -959,7 +976,7 @@ export const MusicProvider = ({ children }) => {
     setShuffleMode(merged.playbackPreferences.shuffleMode);
     setPlaybackRate(merged.playbackPreferences.playbackRate);
     if (soundRef.current) {
-      await soundRef.current.setRateAsync(merged.playbackPreferences.playbackRate, true).catch(() => {});
+      soundRef.current.setPlaybackRate(merged.playbackPreferences.playbackRate, 'high');
     }
     return merged.summary;
   }, []);
@@ -970,7 +987,7 @@ export const MusicProvider = ({ children }) => {
     ++playRequestRef.current;
     if (sleepTimerRef.current) {clearTimeout(sleepTimerRef.current);}
     downloadTasksRef.current.forEach((task) => task.cancelAsync().catch(() => {}));
-    soundRef.current?.unloadAsync();
+    soundRef.current?.remove();
   }, [savePlaybackSession]);
 
   const getSongsByAlbum = useCallback((albumId) => {
