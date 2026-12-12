@@ -1,10 +1,10 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 export default class ErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
-    this.state = { hasError: false, error: null };
+    this.state = { hasError: false, error: null, errorInfo: null };
   }
 
   static getDerivedStateFromError(error) {
@@ -13,27 +13,40 @@ export default class ErrorBoundary extends React.Component {
 
   componentDidCatch(error, info) {
     console.error('Muzifay ekran hatası:', error, info?.componentStack || '');
+    this.setState({ errorInfo: info || null });
   }
 
   handleRetry = () => {
-    this.setState({ hasError: false, error: null });
+    this.setState({ hasError: false, error: null, errorInfo: null });
   };
 
   render() {
     if (this.state.hasError) {
+      const message = this.state.error?.message || String(this.state.error || 'Bilinmeyen hata');
+      const componentStack = this.state.errorInfo?.componentStack || '';
+
       return (
-        <View style={styles.container}>
+        <ScrollView contentContainerStyle={styles.container}>
           <Text style={styles.title}>Bir sorun oluştu</Text>
           <Text style={styles.message}>
             Muzifay bu ekranı açarken beklenmeyen bir hatayla karşılaştı.
           </Text>
+
+          <View style={styles.details}>
+            <Text style={styles.detailsTitle}>Hata mesajı</Text>
+            <Text selectable style={styles.debug}>{message}</Text>
+            {componentStack ? (
+              <>
+                <Text style={styles.detailsTitle}>Bileşen izi</Text>
+                <Text selectable style={styles.debug}>{componentStack}</Text>
+              </>
+            ) : null}
+          </View>
+
           <Pressable accessibilityRole="button" onPress={this.handleRetry} style={styles.button}>
             <Text style={styles.buttonText}>Tekrar dene</Text>
           </Pressable>
-          {__DEV__ && this.state.error?.message ? (
-            <Text selectable style={styles.debug}>{this.state.error.message}</Text>
-          ) : null}
-        </View>
+        </ScrollView>
       );
     }
 
@@ -43,7 +56,7 @@ export default class ErrorBoundary extends React.Component {
 
 const styles = StyleSheet.create({
   container: {
-    flex: 1,
+    flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,
@@ -62,6 +75,25 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     marginBottom: 22,
   },
+  details: {
+    width: '100%',
+    padding: 14,
+    marginBottom: 22,
+    borderRadius: 10,
+    backgroundColor: '#1C1D31',
+  },
+  detailsTitle: {
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '700',
+    marginBottom: 7,
+  },
+  debug: {
+    color: '#FFB4B4',
+    fontSize: 12,
+    lineHeight: 18,
+    marginBottom: 14,
+  },
   button: {
     backgroundColor: '#7657E8',
     borderRadius: 12,
@@ -72,10 +104,5 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '700',
-  },
-  debug: {
-    color: '#FFB4B4',
-    fontSize: 12,
-    marginTop: 18,
   },
 });
