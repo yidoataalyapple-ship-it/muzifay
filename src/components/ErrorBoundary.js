@@ -1,47 +1,62 @@
 import React from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
-/**
- * Release modda bir ekran render hatasi uygulamayi sessizce olduruyor
- * (beyaz ekran / aniden kapanma). Bu sinif hata yakaladiginda Turkce
- * bir kurtarma ekrani gosterir ve kullanicinin uygulamayi yeniden
- * baslatmasina izin verir.
- */
 class ErrorBoundary extends React.Component {
   constructor(props) {
     super(props);
-    this.state = { hasError: false, message: '' };
+    this.state = { hasError: false, message: '', retryCount: 0 };
   }
 
   static getDerivedStateFromError(error) {
-    return { hasError: true, message: error?.message || 'Bilinmeyen hata' };
+    return {
+      hasError: true,
+      message: error?.message ? String(error.message) : String(error),
+    };
   }
 
   componentDidCatch(error, info) {
-    // Release build'larda crash raporlama servisi buraya baglanabilir.
-    console.error('Yakalanamayan render hatasi:', error, info?.componentStack);
+    try {
+      console.error('Yakalanamayan render hatasi:', error, info?.componentStack);
+    } catch (_) {}
   }
 
   handleRestart = () => {
-    this.setState({ hasError: false, message: '' });
+    if (this.state.retryCount >= 3) {
+      return;
+    }
+    this.setState((prev) => ({
+      hasError: false,
+      message: '',
+      retryCount: prev.retryCount + 1,
+    }));
   };
 
   render() {
-    if (!this.state.hasError) {return this.props.children;}
+    if (!this.state.hasError) {
+      return this.props.children;
+    }
+
+    const exhausted = this.state.retryCount >= 3;
 
     return (
       <View style={styles.container}>
         <Text style={styles.emoji}>🎵</Text>
         <Text style={styles.title}>Bir sorun olustu</Text>
         <Text style={styles.message}>
-          Muzifay beklenmedik bir hatayla karsilasti. Devam etmek icin yeniden deneyin.
+          {exhausted
+            ? 'Sorun devam ediyor. Lutfen uygulamayi tamamen kapatip yeniden acin.'
+            : 'Muzifay beklenmedik bir hatayla karsilasti. Devam etmek icin yeniden deneyin.'}
         </Text>
-        {__DEV__ && this.state.message ? (
-          <Text style={styles.detail}>{this.state.message}</Text>
+        {!exhausted ? (
+          <TouchableOpacity
+            style={styles.button}
+            onPress={this.handleRestart}
+            accessibilityRole="button"
+            accessibilityLabel="Hatadan sonra yeniden dene"
+          >
+            <Text style={styles.buttonText}>Yeniden Dene</Text>
+          </TouchableOpacity>
         ) : null}
-        <TouchableOpacity style={styles.button} onPress={this.handleRestart}>
-          <Text style={styles.buttonText}>Yeniden Dene</Text>
-        </TouchableOpacity>
       </View>
     );
   }
@@ -55,10 +70,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#0F0B1E',
     padding: 32,
   },
-  emoji: {
-    fontSize: 48,
-    marginBottom: 16,
-  },
+  emoji: { fontSize: 48, marginBottom: 16 },
   title: {
     color: '#FFFFFF',
     fontSize: 22,
@@ -72,12 +84,6 @@ const styles = StyleSheet.create({
     lineHeight: 20,
     marginBottom: 16,
   },
-  detail: {
-    color: '#8A84A6',
-    fontSize: 11,
-    textAlign: 'center',
-    marginBottom: 16,
-  },
   button: {
     backgroundColor: '#7C5CFF',
     paddingHorizontal: 28,
@@ -85,11 +91,7 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     marginTop: 8,
   },
-  buttonText: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '600',
-  },
+  buttonText: { color: '#FFFFFF', fontSize: 15, fontWeight: '600' },
 });
 
 export default ErrorBoundary;
