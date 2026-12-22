@@ -1,7 +1,7 @@
 {
   "expo": {
     "name": "Muzifay",
-    "slug": "muzifay-new",
+    "slug": "muzifay-build",
     "version": "1.5.1",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -28,12 +28,12 @@
     },
     "extra": {
       "eas": {
-        "projectId": "7e29ef8c-d0d6-4368-b5b4-1ac16c9c78a3"
+        "projectId": "35f5ad63-4580-4f0f-a060-ad2fbda5fe7e"
       }
     },
-    "owner": "ismaildomaltan",
+    "owner": "muzifay-1",
     "updates": {
-      "url": "https://u.expo.dev/7e29ef8c-d0d6-4368-b5b4-1ac16c9c78a3"
+      "url": "https://u.expo.dev/35f5ad63-4580-4f0f-a060-ad2fbda5fe7e"
     },
     "runtimeVersion": {
       "policy": "sdkVersion"
