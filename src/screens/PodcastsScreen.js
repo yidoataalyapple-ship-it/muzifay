@@ -162,11 +162,12 @@ const PodcastsScreen = ({ navigation }) => {
         shouldPlayInBackground: true,
         allowsRecording: false,
         interruptionMode: 'doNotMix',
+        interruptionModeAndroid: 'doNotMix',
         shouldRouteThroughEarpiece: false,
       });
       // expo-audio: createAudioPlayer senkron kurulur; olaylar
       // playbackStatusUpdate uzerinden gelir ve konumlar saniye cinsindendir.
-      const player = createAudioPlayer({ uri: item.url }, { updateInterval: 500 });
+      const player = createAudioPlayer({ uri: item.url }, 500);
       player.playbackRate = rate;
       pendingSeekRef.current = startSec > 0 ? startSec : null;
       player.addListener('playbackStatusUpdate', (status) => {

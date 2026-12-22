@@ -8,7 +8,7 @@ import React, {
 } from 'react';
 import { Alert, AppState } from 'react-native';
 import { createAudioPlayer } from 'expo-audio';
-import * as FileSystem from 'expo-file-system/legacy';
+import * as FileSystem from 'expo-file-system';
 import * as Network from 'expo-network';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getQueueThroughCurrent, insertSongNext, moveQueueItem as reorderQueue } from '../utils/queue';
@@ -401,10 +401,7 @@ export const MusicProvider = ({ children }) => {
 
       // expo-audio: createAudioPlayer senkron kurulum yapar; yukleme olaylari
       // playbackStatusUpdate uzerinden gelir (bkz. handlePlaybackStatus).
-      const player = createAudioPlayer(
-        { uri: song.url },
-        { updateInterval: 500 },
-      );
+      const player = createAudioPlayer({ uri: song.url }, 500);
       player.addListener('playbackStatusUpdate', (status) => handlePlaybackStatus(status, requestId));
       player.shouldCorrectPitch = true;
       player.playbackRate = playbackRateRef.current;
@@ -473,7 +470,7 @@ export const MusicProvider = ({ children }) => {
 
   const playPrevious = useCallback(async () => {
     if (positionRef.current > 3 && soundRef.current) {
-      await soundRef.current.setPositionAsync(0);
+      await soundRef.current.seekTo(0);
       return true;
     }
     const activeQueue = queueRef.current.length ? queueRef.current : allSongsRef.current;

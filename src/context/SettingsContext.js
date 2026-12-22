@@ -62,6 +62,7 @@ export const SettingsProvider = ({ children }) => {
       shouldPlayInBackground: settings.backgroundPlayback,
       playsInSilentMode: true,
       interruptionMode: settings.duckOthers ? 'duckOthers' : 'doNotMix',
+      interruptionModeAndroid: settings.duckOthers ? 'duckOthers' : 'doNotMix',
       shouldRouteThroughEarpiece: false,
     }).catch((error) => console.warn('Ses modu ayarlanamadı:', error));
   }, [settings.backgroundPlayback, settings.duckOthers]);

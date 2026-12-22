@@ -62,8 +62,8 @@ Bu kimlikler istemciye gömülen herkese açık yapılandırma değerleridir; Ad
 
 ## Teknolojiler
 
-- React Native 0.88.1 ve React 19.3.0
-- Expo SDK 58, Expo AV, Document Picker, File System, Network ve Sharing
+- React Native 0.79.6 ve React 19.0.0
+- Expo SDK 53, Expo Audio, Document Picker, File System, Network ve Sharing
 - React Navigation
 - AsyncStorage
 - Reanimated ve Expo Linear Gradient
@@ -78,8 +78,8 @@ Bu kimlikler istemciye gömülen herkese açık yapılandırma değerleridir; Ad
 
 - Node.js 22.13 veya daha yeni
 - npm
-- Android cihaz ya da emülatör
-- Uzak APK üretimi için Expo hesabı
+- Android cihaz ya da emülatör; iOS derlemeleri için iOS 15.1 veya daha yeni bir cihaz
+- Uzak APK/IPA üretimi için Expo hesabı
 
 ```bash
 git clone https://github.com/yidoataalyapple-ship-it/muzifay.git

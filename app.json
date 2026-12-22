@@ -49,7 +49,6 @@
         }
       ],
       "expo-font",
-      "expo-sharing",
       [
         "expo-splash-screen",
         {
@@ -58,12 +57,14 @@
           "backgroundColor": "#111223"
         }
       ],
-      "expo-status-bar",
       [
         "expo-build-properties",
         {
           "android": {
             "extraProguardRules": "-keep class com.google.android.gms.internal.consent_sdk.** { *; }"
+          },
+          "ios": {
+            "deploymentTarget": "15.1"
           }
         }
       ],
