@@ -54,17 +54,17 @@ const LocalMusicScreen = () => {
     }
   }, [importLocalSongs, localSongs, playSong]);
 
-  const handleRemoveSong = useCallback((songId) => {
-    const song = localSongs.find((item) => item.id === songId);
-    Alert.alert('Parçayı sil', `“${song?.title || 'Bu parça'}” uygulamanın kitaplığından ve cihazdaki kopyasıyla birlikte silinsin mi?`, [
+  const handleRemoveSong = useCallback((song) => {
+    if (!song) {return;}
+    Alert.alert('Parçayı sil', `“${song.title || 'Bu parça'}” uygulamanın kitaplığından ve cihazdaki kopyasıyla birlikte silinsin mi?`, [
       { text: 'Vazgeç', style: 'cancel' },
       {
         text: 'Sil',
         style: 'destructive',
-        onPress: () => removeLocalSong(songId).catch((error) => Alert.alert('Silinemedi', error.message)),
+        onPress: () => removeLocalSong(song.id).catch((error) => Alert.alert('Silinemedi', error.message)),
       },
     ]);
-  }, [localSongs, removeLocalSong]);
+  }, [removeLocalSong]);
 
   return (
     <GradientBackground colors={Gradients.dark}>

@@ -61,8 +61,8 @@ const LikedSongsScreen = () => {
             >
               <Ionicons name="heart" size={64} color="#FFFFFF" />
             </LinearGradient>
-            <Text style={styles.title}>Begenilen Sarkilar</Text>
-            <Text style={styles.count}>{likedSongsList.length} sarki</Text>
+            <Text style={styles.title}>Beğenilen Şarkılar</Text>
+            <Text style={styles.count}>{likedSongsList.length} şarkı</Text>
           </Animated.View>
 
           {/* Butonlar */}
@@ -89,7 +89,7 @@ const LikedSongsScreen = () => {
               >
                 <View style={styles.shuffleButtonContent}>
                   <Ionicons name="shuffle" size={24} color={Colors.primary} />
-                  <Text style={styles.shuffleButtonText}>Karistir</Text>
+                  <Text style={styles.shuffleButtonText}>Karıştır</Text>
                 </View>
               </TouchableOpacity>
             </Animated.View>
@@ -99,9 +99,9 @@ const LikedSongsScreen = () => {
           {likedSongsList.length === 0 ? (
             <Animated.View entering={FadeIn.delay(300)} style={styles.emptyContainer}>
               <Ionicons name="heart-outline" size={64} color={Colors.textMuted} />
-              <Text style={styles.emptyTitle}>Henuz begenilen sarki yok</Text>
+              <Text style={styles.emptyTitle}>Henüz beğenilen şarkı yok</Text>
               <Text style={styles.emptyText}>
-                Sarkilari begenmek icin kalp ikonuna dokun.
+                Şarkıları beğenmek için kalp simgesine dokun.
               </Text>
             </Animated.View>
           ) : (

@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
+import { createAudioPlayer } from 'expo-audio';
 import { useTheme } from '../context/SettingsContext';
 import GradientBackground from '../components/GradientBackground';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -157,14 +157,6 @@ const PodcastsScreen = ({ navigation }) => {
       setDurationSec(item.durationSec || 0);
       setBuffering(true);
       lastSavedSecRef.current = -1;
-      await setAudioModeAsync({
-        playsInSilentMode: true,
-        shouldPlayInBackground: true,
-        allowsRecording: false,
-        interruptionMode: 'doNotMix',
-        interruptionModeAndroid: 'doNotMix',
-        shouldRouteThroughEarpiece: false,
-      });
       // expo-audio: createAudioPlayer senkron kurulur; olaylar
       // playbackStatusUpdate uzerinden gelir ve konumlar saniye cinsindendir.
       const player = createAudioPlayer({ uri: item.url }, 500);

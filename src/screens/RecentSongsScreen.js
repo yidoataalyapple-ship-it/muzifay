@@ -53,8 +53,8 @@ const RecentSongsScreen = () => {
             >
               <Ionicons name="time" size={64} color="#FFFFFF" />
             </LinearGradient>
-            <Text style={styles.title}>Son Calinanlar</Text>
-            <Text style={styles.count}>{recentSongs.length} sarki</Text>
+            <Text style={styles.title}>Son Çalınanlar</Text>
+            <Text style={styles.count}>{recentSongs.length} şarkı</Text>
           </Animated.View>
 
           {/* Butonlar */}
@@ -80,9 +80,9 @@ const RecentSongsScreen = () => {
           {recentSongs.length === 0 ? (
             <Animated.View entering={FadeIn.delay(300)} style={styles.emptyContainer}>
               <Ionicons name="time-outline" size={64} color={Colors.textMuted} />
-              <Text style={styles.emptyTitle}>Henuz sarki calinmadi</Text>
+              <Text style={styles.emptyTitle}>Henüz şarkı çalınmadı</Text>
               <Text style={styles.emptyText}>
-                Sarki caldiginda burada listelenecek.
+                Şarkı çaldığında burada listelenecek.
               </Text>
             </Animated.View>
           ) : (

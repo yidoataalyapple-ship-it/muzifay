@@ -41,7 +41,7 @@ const SongListItem = ({ song, index, showIndex = true, onOptionsPress, queue = n
 
   const handleOptions = () => {
     if (onOptionsPress) {
-      onOptionsPress(song.id);
+      onOptionsPress(song);
       return;
     }
     Alert.alert(song.title, song.artist, [
