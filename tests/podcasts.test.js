@@ -58,6 +58,20 @@ test('kısa sorgu için ağ isteği yapmadan boş liste döner', async () => {
   assert.deepEqual(await fetchPodcastEpisodes(null), []);
 });
 
+test('arama ve bölüm istekleri iptal sinyalini fetch katmanına iletir', async (t) => {
+  const originalFetch = global.fetch;
+  t.after(() => { global.fetch = originalFetch; });
+  const signals = [];
+  global.fetch = async (_url, options) => {
+    signals.push(options.signal);
+    return { ok: true, json: async () => ({ results: [] }) };
+  };
+  const controller = new AbortController();
+  await searchPodcasts('bilim', controller.signal);
+  await fetchPodcastEpisodes(42, controller.signal);
+  assert.deepEqual(signals, [controller.signal, controller.signal]);
+});
+
 test('çevrimiçi podcast araması ve bölüm listesi (ağ yok ise atlanır)', async (t) => {
   try {
     const results = await searchPodcasts('tech');

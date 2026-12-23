@@ -11,7 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { createAudioPlayer } from 'expo-audio';
+import { createAudioPlayer, setAudioModeAsync } from 'expo-audio';
 import { useTheme } from '../context/SettingsContext';
 import GradientBackground from '../components/GradientBackground';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -72,6 +72,8 @@ const PodcastsScreen = ({ navigation }) => {
   // "yuklendi" durum guncellemesinde uygulanir.
   const pendingSeekRef = useRef(null);
   const searchTokenRef = useRef(0);
+  const episodesTokenRef = useRef(0);
+  const episodesControllerRef = useRef(null);
   // Durum güncellemeleri 500 ms'de bir gelir; aynı saniyede (ör. 10.0 ve 10.5)
   // birden fazla kez tetiklenen %10 kontrolünü tek yazmaya indirir.
   const lastSavedSecRef = useRef(-1);
@@ -86,7 +88,11 @@ const PodcastsScreen = ({ navigation }) => {
     }
   };
 
-  useEffect(() => () => { unloadSound(); }, []);
+  useEffect(() => () => {
+    episodesTokenRef.current += 1;
+    episodesControllerRef.current?.abort();
+    unloadSound();
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -101,50 +107,75 @@ const PodcastsScreen = ({ navigation }) => {
     try { await writeFollows(next); } catch { /* Takip listesi kaydedilemedi; bellekte tutulur. */ }
   };
 
-  const runSearch = async (text) => {
-    const clean = text.trim();
+  useEffect(() => {
+    const clean = query.trim();
     const token = ++searchTokenRef.current;
     if (clean.length < 2) {
       setResults([]);
       setError('');
       setSearching(false);
-      return;
+      return undefined;
     }
+
+    const controller = new AbortController();
     setSearching(true);
     setError('');
-    try {
-      const found = await searchPodcasts(clean);
-      if (token !== searchTokenRef.current) {return;}
-      setResults(found);
-      if (found.length === 0) {setError('Bu aramada podcast bulunamadı.');}
-    } catch (err) {
-      if (token !== searchTokenRef.current) {return;}
-      setResults([]);
-      setError(err.message || 'Arama yapılamadı.');
-    } finally {
-      if (token === searchTokenRef.current) {setSearching(false);}
-    }
-  };
+    // Her tuşta istek göndermek yerine yazmayı kısa süre bekle; yeni sorgu
+    // geldiğinde hem zamanlayıcıyı hem de devam eden eski isteği iptal et.
+    const timer = setTimeout(async () => {
+      try {
+        const found = await searchPodcasts(clean, controller.signal);
+        if (token !== searchTokenRef.current) {return;}
+        setResults(found);
+        if (found.length === 0) {setError('Bu aramada podcast bulunamadı.');}
+      } catch (err) {
+        if (token !== searchTokenRef.current || err.name === 'AbortError') {return;}
+        setResults([]);
+        setError(err.message || 'Arama yapılamadı.');
+      } finally {
+        if (token === searchTokenRef.current) {setSearching(false);}
+      }
+    }, 350);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query]);
 
   const onQueryChange = (text) => {
     setQuery(text);
-    runSearch(text);
   };
 
   const openPodcast = async (item) => {
+    const token = ++episodesTokenRef.current;
+    episodesControllerRef.current?.abort();
+    const controller = new AbortController();
+    episodesControllerRef.current = controller;
     setPodcast(item);
     setEpisodes([]);
     setError('');
     setLoadingEpisodes(true);
     try {
-      const list = await fetchPodcastEpisodes(item.collectionId);
+      const list = await fetchPodcastEpisodes(item.collectionId, controller.signal);
+      if (token !== episodesTokenRef.current) {return;}
       setEpisodes(list);
       if (list.length === 0) {setError('Bu podcast için bölüm bulunamadı.');}
     } catch (err) {
+      if (token !== episodesTokenRef.current || err.name === 'AbortError') {return;}
       setError(err.message || 'Bölümler yüklenemedi.');
     } finally {
-      setLoadingEpisodes(false);
+      if (token === episodesTokenRef.current) {setLoadingEpisodes(false);}
     }
+  };
+
+  const closePodcast = () => {
+    episodesTokenRef.current += 1;
+    episodesControllerRef.current?.abort();
+    setPodcast(null);
+    setEpisodes([]);
+    setLoadingEpisodes(false);
+    setError('');
   };
 
   const playEpisode = async (item) => {
@@ -157,6 +188,14 @@ const PodcastsScreen = ({ navigation }) => {
       setDurationSec(item.durationSec || 0);
       setBuffering(true);
       lastSavedSecRef.current = -1;
+      await setAudioModeAsync({
+        playsInSilentMode: true,
+        shouldPlayInBackground: true,
+        allowsRecording: false,
+        interruptionMode: 'doNotMix',
+        interruptionModeAndroid: 'doNotMix',
+        shouldRouteThroughEarpiece: false,
+      });
       // expo-audio: createAudioPlayer senkron kurulur; olaylar
       // playbackStatusUpdate uzerinden gelir ve konumlar saniye cinsindendir.
       const player = createAudioPlayer({ uri: item.url }, 500);
@@ -267,7 +306,7 @@ const PodcastsScreen = ({ navigation }) => {
       {query.trim().length < 2 && (
         <View style={styles.chipRow}>
           {QUICK_SEARCHES.map((term) => (
-            <TouchableOpacity key={term} style={styles.chip} onPress={() => { setQuery(term); runSearch(term); }}>
+            <TouchableOpacity key={term} style={styles.chip} onPress={() => setQuery(term)}>
               <Text style={styles.chipText}>{term}</Text>
             </TouchableOpacity>
           ))}
@@ -319,7 +358,7 @@ const PodcastsScreen = ({ navigation }) => {
 
   const renderEpisodes = () => (
     <>
-      <TouchableOpacity style={styles.backRow} onPress={() => { setPodcast(null); setEpisodes([]); setError(''); }}>
+      <TouchableOpacity style={styles.backRow} onPress={closePodcast}>
         <Ionicons name="arrow-back" size={20} color={Colors.primary} />
         <Text style={styles.backText}>Sonuçlara dön</Text>
       </TouchableOpacity>
