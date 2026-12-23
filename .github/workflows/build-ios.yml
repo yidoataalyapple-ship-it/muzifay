@@ -43,12 +43,9 @@ jobs:
             exit 1
           fi
 
-          SCHEME="$(xcodebuild -workspace "$WORKSPACE" -list |
-            sed -n '/Schemes:/,$p' |
-            sed '1d;/^[[:space:]]*$/d;s/[[:space:]]//g' |
-            head -n 1)"
-          if [[ -z "$SCHEME" ]]; then
-            echo "No Xcode scheme found in $WORKSPACE."
+          SCHEME="Muzifay"
+          if ! xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -showBuildSettings >/dev/null 2>&1; then
+            echo "The Muzifay Xcode scheme was not found in $WORKSPACE."
             exit 1
           fi
 
