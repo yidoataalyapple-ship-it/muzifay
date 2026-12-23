@@ -1,10 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { AppState, Platform } from 'react-native';
+import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import mobileAds, {
   AdEventType,
   AdsConsent,
-  AppOpenAd,
   InterstitialAd,
   RewardedAd,
   RewardedAdEventType,
@@ -32,14 +31,10 @@ const INTERSTITIAL_UNIT_ID = getInterstitialUnitId({
   androidUnitId: process.env.EXPO_PUBLIC_ADMOB_INTERSTITIAL_ANDROID || DEFAULT_INTERSTITIAL_UNIT_ID,
   iosUnitId: process.env.EXPO_PUBLIC_ADMOB_INTERSTITIAL_IOS || DEFAULT_INTERSTITIAL_UNIT_ID,
 });
-const APP_OPEN_UNIT_ID = __DEV__
-  ? TestIds.APP_OPEN
-  : 'ca-app-pub-4492429510539065/2454673178';
 
 export const AdsProvider = ({ children }) => {
   const [rewardedLoaded, setRewardedLoaded] = useState(false);
   const [interstitialLoaded, setInterstitialLoaded] = useState(false);
-  const [appOpenLoaded, setAppOpenLoaded] = useState(false);
   const [adsReady, setAdsReady] = useState(false);
   const [privacyOptionsRequired, setPrivacyOptionsRequired] = useState(false);
   const [adRequestOptions, setAdRequestOptions] = useState({ requestNonPersonalizedAdsOnly: true });
@@ -48,16 +43,9 @@ export const AdsProvider = ({ children }) => {
   const [now, setNow] = useState(Date.now());
   const rewardedRef = useRef(null);
   const interstitialRef = useRef(null);
-  const appOpenRef = useRef(null);
-  // LOADED olayı state güncellemesinden önce senkron okunabilsin diye ref yedeği tutulur.
-  const appOpenLoadedRef = useRef(false);
-  // Uygulama soğuk açılışında App Open reklamı yüklenir yüklemez gösterilir.
-  const coldStartPendingRef = useRef(true);
   const adFreeUntilRef = useRef(0);
   const interstitialEventsRef = useRef([]);
   const sdkInitializedRef = useRef(false);
-  // App Open reklamı AppState/LOADED olaylarından çağrılır; güncel kapanışı tutmak için ref.
-  const showAppOpenRef = useRef(() => {});
 
   useEffect(() => {
     Promise.all([
@@ -86,8 +74,6 @@ export const AdsProvider = ({ children }) => {
     setAdsReady(false);
     setRewardedLoaded(false);
     setInterstitialLoaded(false);
-    setAppOpenLoaded(false);
-    appOpenLoadedRef.current = false;
 
     const prepareRewardedAd = (requestOptions) => {
       const rewarded = RewardedAd.createForAdRequest(REWARDED_UNIT_ID, requestOptions);
@@ -131,32 +117,6 @@ export const AdsProvider = ({ children }) => {
       interstitial.load();
     };
 
-    const prepareAppOpenAd = (requestOptions) => {
-      const appOpen = AppOpenAd.createForAdRequest(APP_OPEN_UNIT_ID, requestOptions);
-      appOpenRef.current = appOpen;
-      unsubscribers.push(appOpen.addAdEventListener(AdEventType.LOADED, () => {
-        if (!active) {return;}
-        appOpenLoadedRef.current = true;
-        setAppOpenLoaded(true);
-        if (coldStartPendingRef.current) {
-          coldStartPendingRef.current = false;
-          showAppOpenRef.current();
-        }
-      }));
-      unsubscribers.push(appOpen.addAdEventListener(AdEventType.CLOSED, () => {
-        if (!active) {return;}
-        appOpenLoadedRef.current = false;
-        setAppOpenLoaded(false);
-        appOpen.load();
-      }));
-      unsubscribers.push(appOpen.addAdEventListener(AdEventType.ERROR, () => {
-        if (!active) {return;}
-        appOpenLoadedRef.current = false;
-        setAppOpenLoaded(false);
-      }));
-      appOpen.load();
-    };
-
     const prepareAds = async () => {
       let consentInfo;
       try {
@@ -194,7 +154,6 @@ export const AdsProvider = ({ children }) => {
           setAdsReady(true);
           prepareRewardedAd(requestOptions);
           prepareInterstitialAd(requestOptions);
-          prepareAppOpenAd(requestOptions);
         }, 0);
       } catch (error) {
         console.warn('Reklam hizmeti başlatılamadı:', error);
@@ -202,18 +161,12 @@ export const AdsProvider = ({ children }) => {
     };
 
     const initTimer = setTimeout(prepareAds, ADS_INIT_DELAY_MS);
-    // Uygulama arka plandan ön plana geldiğinde (hot start) App Open reklamı göster.
-    const appStateSubscription = AppState.addEventListener('change', (nextState) => {
-      if (nextState === 'active') {showAppOpenRef.current();}
-    });
     return () => {
       active = false;
       clearTimeout(initTimer);
-      appStateSubscription.remove();
       unsubscribers.forEach((unsubscribe) => unsubscribe());
       rewardedRef.current = null;
       interstitialRef.current = null;
-      appOpenRef.current = null;
     };
   }, [consentRevision]);
 
@@ -246,29 +199,6 @@ export const AdsProvider = ({ children }) => {
     return true;
   }, [adsReady, interstitialLoaded, isAdFree]);
 
-  const showAppOpenIfEligible = useCallback(() => {
-    const timestamp = Date.now();
-    if (!canShowInterstitial({
-      isAdFree,
-      adsReady,
-      isLoaded: appOpenLoadedRef.current,
-      isPlaying: false,
-      unitId: APP_OPEN_UNIT_ID,
-      events: interstitialEventsRef.current,
-      now: timestamp,
-    })) {return false;}
-
-    const events = [...getRecentAdEvents(interstitialEventsRef.current, timestamp), timestamp];
-    interstitialEventsRef.current = events;
-    AsyncStorage.setItem(INTERSTITIAL_EVENTS_KEY, JSON.stringify(events)).catch(() => {});
-    appOpenLoadedRef.current = false;
-    setAppOpenLoaded(false);
-    appOpenRef.current.show().catch(() => setAppOpenLoaded(false));
-    return true;
-  }, [adsReady, isAdFree]);
-
-  showAppOpenRef.current = showAppOpenIfEligible;
-
   const managePrivacy = useCallback(async () => {
     const info = await AdsConsent.showPrivacyOptionsForm();
     setPrivacyOptionsRequired(info.privacyOptionsRequirementStatus === 'REQUIRED');
@@ -280,8 +210,6 @@ export const AdsProvider = ({ children }) => {
     rewardedLoaded,
     showRewarded,
     showInterstitialIfEligible,
-    appOpenLoaded,
-    showAppOpenIfEligible,
     managePrivacy,
     privacyOptionsRequired,
     adsReady,

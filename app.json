@@ -64,11 +64,13 @@
             "extraProguardRules": "-keep class com.google.android.gms.internal.consent_sdk.** { *; }"
           },
           "ios": {
-            "deploymentTarget": "15.1"
+            "deploymentTarget": "15.1",
+            "useFrameworks": "static"
           }
         }
       ],
-      "expo-asset"
+      "expo-asset",
+      "./plugins/withGoogleMobileAdsStaticFramework"
     ]
   }
 }
