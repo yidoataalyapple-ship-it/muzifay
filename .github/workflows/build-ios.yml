@@ -1,0 +1,14 @@
+name: Build Unsigned IPA
+on: workflow_dispatch
+
+jobs:
+  build-ios:
+    runs-on: macos-15
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v3
+
+      - name: Expo Build Unsigned IPA
+        uses: gamekiller2048/expo-unsigned-ipa@v1
+        with:
+          PROJECT_NAME: 'Muzifay'
