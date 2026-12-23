@@ -369,17 +369,24 @@ export const MusicProvider = ({ children }) => {
       : requestedStartPosition;
     const isSessionResume = options.resumeSession === true;
 
+    // İsteği ağ kontrolünden önce sıraya al: yavaş kalan eski bir kontrol,
+    // kullanıcının daha sonra seçtiği parçayı yeniden başlatamamalı.
+    const requestId = ++playRequestRef.current;
+    setIsBuffering(true);
+
     if (/^https?:\/\//i.test(song.url)) {
       try {
         await ensureNetworkAllowed(false);
       } catch (error) {
-        Alert.alert('Çevrimiçi oynatma kullanılamıyor', error.message || 'Ağ bağlantısı doğrulanamadı.');
+        if (requestId === playRequestRef.current) {
+          setIsBuffering(false);
+          Alert.alert('Çevrimiçi oynatma kullanılamıyor', error.message || 'Ağ bağlantısı doğrulanamadı.');
+        }
         return false;
       }
     }
 
-    const requestId = ++playRequestRef.current;
-    setIsBuffering(true);
+    if (requestId !== playRequestRef.current) {return false;}
     try {
       const previousSound = soundRef.current;
       soundRef.current = null;
