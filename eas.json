@@ -19,7 +19,7 @@
         "credentialsSource": "remote"
       },
       "ios": {
-        "simulator": true
+        "simulator": false
       },
       "env": {
         "APP_VARIANT": "preview",
