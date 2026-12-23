@@ -3,12 +3,37 @@ on: workflow_dispatch
 
 jobs:
   build-ios:
-    runs-on: macos-15
+    runs-on: macos-14
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
-      - name: Expo Build Unsigned IPA
-        uses: gamekiller2048/expo-unsigned-ipa@v1
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
         with:
-          PROJECT_NAME: 'Muzifay'
+          node-version: 20
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Prebuild iOS project
+        run: npx expo prebuild --platform ios --clean
+
+      - name: Install CocoaPods dependencies
+        run: cd ios && pod install
+
+      - name: Build unsigned IPA
+        run: |
+          cd ios
+          xcodebuild -workspace *.xcworkspace -scheme * -configuration Release -sdk iphoneos -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" CODE_SIGN_ENTITLEMENTS=""
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/*.app Payload/
+          zip -r ../app-unsigned.ipa Payload/
+          cd ..
+          mv app-unsigned.ipa ./
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-ipa
+          path: app-unsigned.ipa
