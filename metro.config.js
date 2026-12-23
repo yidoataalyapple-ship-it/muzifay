@@ -2,14 +2,14 @@ const { getDefaultConfig } = require('expo/metro-config');
 
 const config = getDefaultConfig(__dirname);
 
-// Firebase ships dual ESM/CommonJS entry points. Keep Expo's resolver chain
-// intact while forcing @firebase packages to share a single ESM instance.
-// Calling metro-resolver directly here bypasses that chain and can split the
-// Firebase component registry, causing "Component auth has not been registered".
+// Firebase's React Native Auth entry is CommonJS. Resolve every internal
+// @firebase dependency through CommonJS as well: mixing it with the ESM app
+// registry makes initializeAuth fail with "Component auth has not been
+// registered yet" in Android release bundles.
 config.resolver.resolveRequest = (context, moduleName, platform) => {
   if (moduleName.startsWith('@firebase/')) {
     return context.resolveRequest(
-      { ...context, isESMImport: true },
+      { ...context, isESMImport: false },
       moduleName,
       platform
     );
